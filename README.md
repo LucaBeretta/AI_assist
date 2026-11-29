@@ -31,10 +31,10 @@ The first-run page shows the computer's hardware and recommended models, offers 
 ## Chats and developer workspace
 
 - **Chat** streams selectable Markdown and code. The composer selects the engine/model and context. Context usage stays visible; its menu compacts the conversation or starts a new chat with the same environment. Stop keeps the partial reply. Chats support drafts, recovery of interrupted replies, attachments, answer versions and incognito sessions. Incognito chats remain in memory and are excluded from exports.
-- **Developer** uses an existing project folder and an Ollama model with native tools. Browse for a folder, pin files and describe a task. Plan first asks for approval before actions; file diffs and shell commands have their own approvals. Activity distinguishes real tool results from model prose. Checkpoints can restore task changes. Colibri is available for chat and optional quality review; the web Developer tool executor currently requires Ollama.
+- **Developer** uses an existing project folder and an Ollama model with native tools. Browse for a folder, pin files and describe a task. Plan first asks for approval before actions; file diffs and shell commands have their own approvals. Activity distinguishes real tool results from model prose. Checkpoints can restore task changes.
 - **Models** shows hardware, installed/loaded Ollama models, recommendations and download progress. Its Colibri panel manages a known local Colibri installation.
 - **Models** lists each installed model with what it can do, as its Ollama reports it (reads pictures, can use tools, thinks before answering), and a separate list of the models paired computers share, each with **Use in chat**.
-- **Settings** contains language, Night/Day appearance, idle model unloading, shared memory, saved prompts, update checks, Colibri quality review and chat export.
+- **Settings** contains language, Night/Day appearance, idle model unloading, shared memory, saved prompts, update checks and chat export.
 
 The chat sidebar supports search, rename and deletion, date groups and projects. Projects share instructions, a folder and a default environment. Right-click a chat for instructions and memory selection. Existing chats keep their titles, messages and tool history; their storage format is unchanged. Attachments and pinned paths remain subject to the configured file limit and project access rules. Images require reported vision support; PDF text extraction uses the offline `pypdf` dependency.
 
@@ -54,15 +54,9 @@ The chat sidebar supports search, rename and deletion, date groups and projects.
 
 Type `/` in the composer to insert a saved prompt. Zoom and language preferences are saved. Code blocks have Copy, Save as and, for HTML, Preview actions.
 
-### Ollama + Colibri quality review
+### Colibri plain chat
 
-In **Settings → Colibri quality review**, enter the reviewer model and optionally enable the default. The Developer checkbox selects review for an individual task. Configure Colibri first in Models.
-
-Ollama executes the approved task once. Colibri then receives one bounded review containing requirements, worker results, recorded command outcomes and changed-file excerpts. The review has no tools and is labelled advisory: it cannot prove visual correctness or turn model claims into verification evidence.
-
-**Manage local memory handoff** releases only the selected local Ollama worker and manages a known local Colibri server between stages. Remote servers are not stopped. Choose a local Colibri folder or disable handoff for a manually managed server. Conflicting uses of the worker and reviewer are blocked during this operation.
-
-Review is off by default. It adds at most one 768-token review request with a 120-second HTTP deadline. A failed or cancelled review preserves completed worker changes and history; the worker is never automatically retried. Loading and review can add time. Activity records the stages.
+Configure Colibri in **Models** and start a new plain chat to use it. AI Assist sends the text you submit and the plain history built in that Colibri chat. Use Ollama for project chats, attachments, pinned files, shared memory and custom instructions. Existing chats remain readable, and you can choose Ollama to continue a chat with older history. A remote Colibri server receives the plain text you submit there.
 
 ### Continuous improvement feedback (opt-in memory)
 
@@ -123,15 +117,21 @@ Any single-file GGUF model on Hugging Face can also be downloaded by name in **D
 
 ## Privacy, Compute and local check-ins
 
+See the [privacy guide](PRIVACY.md) for where AI Assist stores data, optional data transfers and deletion steps.
+
 The mandatory internet gate starts before the native UI. External requests show what is sent and why, then require two confirmations. Block is the default, including Enter, Escape and closing the dialog; Allow unlocks after three seconds on the second step. Local Ollama traffic does not prompt. Model downloads, update checks, cloud models and deployment require approval. Settings → Privacy & internet shows the connection log and the Windows engine firewall lock. Firewall changes need explicit confirmation and may require administrator approval. Native engine networking is not covered by the Python audit hook; the firewall lock is Windows-only.
 
 Compute shows local CPU, GPU, RAM and Ollama model readings at most once every five seconds while visible. Unknown metrics stay unavailable. Paired-device records are enrollment metadata, not evidence a peer is online, and are not contacted for telemetry.
 
 Hourly quiet-time check-ins default off. On Windows, enabling them measures microphone sound levels locally; it saves or sends no audio. After one hour and twenty seconds of quiet, the report waits until chat and Developer work are idle. It summarizes recent saved work and hardware, with an optional reflection from a local Ollama model. Preview now does not enable audio detection. Update checks still require a separate user action and gate approval.
 
-LAN pairing is manual and **off on every launch**. Enter this computer's private IPv4 address in Settings before enabling it. A gated child process offers only discovery and TLS pairing, never the desktop API, chats, inference, files or commands. Compare the certificate code displayed by the target before entering its six-digit PIN; the PIN expires after 120 seconds and allows three attempts. Turning sharing off or closing the app stops the service. Creating the host identity uses the `cryptography` package from `requirements.txt`, which the launchers install. Pairing credentials remain in the private data folder and never enter Compute or bridge metadata.
+LAN pairing starts **off on every launch**. On the host, open **Settings → Privacy & internet → LAN pairing**, enter this computer's private IPv4 address and enable pairing. On the other computer, choose **Connect to another computer** and enter or paste the displayed address and port together. Compare the certificate code with the host's screen before entering the six-digit pairing code.
+
+A separate gated child process handles discovery and TLS pairing. Each code lasts two minutes and refreshes while the host's pairing panel is visible. The three-attempt limit carries over when a code refreshes. After pairing succeeds or the limit is reached, the host can select **Get a new code** to pair again. Turning sharing off or closing the app stops the service. The host uses `cryptography` to create its TLS identity. Trust credentials stay in the private data folder.
 
 **Usage sharing** is a second opt-in under LAN pairing, also off on every launch: "Also share this computer's CPU, RAM and GPU usage with paired devices". While it is on, the pairing service answers usage requests only from devices paired with a PIN that present their token over TLS, after they have checked this computer's pinned certificate. Only CPU, RAM and GPU load, the computer's name and its loaded model names are sent. Mission Control on the paired device then shows these as live meters, refreshed every five seconds while it is open.
+
+**Shared AI** is another opt-in, off on every launch. Enable it and allow a specific paired device to see eligible installed Ollama models and send text chat requests to this computer over pinned TLS. The channel is limited to model listing and text chat with local models. Cloud models, file access, tools, downloads and model management are blocked.
 
 **Headless computers such as a Raspberry Pi** can share their usage without the desktop app. Copy this folder to the Pi, then over SSH:
 
@@ -140,7 +140,7 @@ sudo apt install python3-cryptography
 python3 share_usage.py
 ```
 
-It prints an address, port, certificate code and PIN: enter them on your Mac in Settings → Privacy & network → Pair another device. Keep the command running (for example inside `tmux`); Ctrl+C stops sharing. CPU and RAM are reported; a Raspberry Pi reports no GPU load.
+It prints an address, port, certificate code and PIN. On your Mac, use **Settings → Privacy & internet → LAN pairing → Connect to another computer** and enter the address as `address:port`. Keep the command running (for example inside `tmux`). Ctrl+C stops sharing. CPU and RAM are reported; a Raspberry Pi reports no GPU load.
 
 ## Preview HTML
 
@@ -186,7 +186,7 @@ Open **Generate → Quick animation** to preview a slow zoom, side-to-side pan, 
 
 ### Infinite
 
-[Infinite](https://github.com/n1m21n/Infinite) is a free, open-source app (MIT licence) that builds moving pictures, music and 3D from connected nodes. When it is installed, open **Generate → Infinite**, describe a clip (for example “a glowing star that pulses with a slow synth melody”), choose a model and a length of 4, 8 or 12 seconds, and click **Make clip**. A local Ollama model writes the clip as an Infinite patch, a small text file. Infinite checks the patch without opening a window. When it reports a problem, the model gets Infinite's message and the controls of the nodes it used, and tries again, up to three times. Infinite then renders the MP4, with sound when the patch makes any. **Save clip** saves the MP4; **Save patch** saves the `.inf` file, which opens in Infinite for further changes. The last eight clips stay in the app data folder (`infinite`).
+[Infinite](https://github.com/n1m21n/Infinite) is a free, open-source app (MIT licence) that builds moving pictures, music and 3D from connected nodes. When it is installed, open **Generate → Infinite**, describe a clip (for example “a glowing star that pulses with a slow synth melody”), choose a model and a length of 4, 8 or 12 seconds, and click **Make clip**. The selected Ollama model writes the clip as an Infinite patch, a small text file. Use a local Ollama server to keep the prompt on this computer. Infinite checks the patch without opening a window. When it reports a problem, the model gets Infinite's message and the controls of the nodes it used, and tries again, up to three times. Infinite then renders the MP4, with sound when the patch makes any. **Save clip** saves the MP4; **Save patch** saves the `.inf` file, which opens in Infinite for further changes. The last eight clips stay in the app data folder (`infinite`).
 
 AI Assist looks for Infinite in `Applications` on macOS, in `Program Files\Infinite` or `%LOCALAPPDATA%\Infinite` on Windows, and on `PATH`. Set `AI_ASSIST_INFINITE` (or Infinite's own `INFINITE_BIN`) to choose a copy. The first clip reads Infinite's list of nodes, which takes about 20 seconds; the list is kept for that Infinite version.
 

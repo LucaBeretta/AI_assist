@@ -219,8 +219,6 @@ window.devui = (() => {
     }
     switch (event.type) {
       case "status": { const text = window.i18n?.gate?.(event.text) || event.text; status(text); activityLine("info", text); break; }
-      case "hybrid_stage": case "hybrid_warning": status(event.text); activityLine("info", event.text); break;
-      case "hybrid_review": activityLine("info", event.text); break;
       case "loading": status(event.text); break;
       case "metrics": status(event.text); element("dev-step").textContent = (event.text.match(/Step \d+\/\d+/) || [""])[0]; break;
       case "tool_start": {
@@ -343,7 +341,7 @@ window.devui = (() => {
       const steps = Number(document.querySelector('input[name="dev-steps"]:checked')?.value || 20);
       const context = Number(element("context").value) || 16384;
       const planFirst = element("dev-plan").checked;
-      const result = await call("run_agent", chatId, text, project, planFirst, steps, Math.max(2048, context), Boolean(element("dev-quality").checked));
+      const result = await call("run_agent", chatId, text, project, planFirst, steps, Math.max(2048, context));
       const events = starting.events;
       starting = null;
       task = {id: result.task_id, chatId, running: true, activity: null, current: null, approvals: new Set()};

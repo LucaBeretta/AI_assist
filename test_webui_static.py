@@ -322,7 +322,7 @@ class StaticTests(unittest.TestCase):
         assert.equal(elements.get('footnote').textContent,'Runs on 192.168.1.20, over your home network. Answers can be wrong.');
         elements.get('model').value='fake:7b';
         await elements.get('model').listeners.change();
-        assert.equal(elements.get('footnote').textContent,'Everything runs on this computer. Answers can be wrong.');
+        assert.equal(elements.get('footnote').textContent,'Prompts go to the selected model. Remote and cloud models process them off this computer.');
         ''')
 
     @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
@@ -556,49 +556,6 @@ class StaticTests(unittest.TestCase):
         assert.deepEqual(asks.at(-1),[true,true]);              // only this button asks to go online
         ''')
 
-    @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
-    def test_quality_review_saves_by_itself_and_needs_a_reviewer_first(self):
-        self.run_scenario(r'''
-        const saved = [];
-        window.pywebview.api.set_hybrid_settings = async (...args) => { saved.push(args); return {ok:true,hybrid:{enabled:args[0],review_model:args[1],manage_memory:args[2]}}; };
-        window.pywebview.api.update_status = async () => ({ok:true});
-        vm.runInNewContext(fs.readFileSync(require('node:path').join(require('node:path').dirname(process.argv[1]),'parity.js'),'utf8'),
-          {document,window,Map,Set,Error,String,Number,Boolean,Array,Date,Math,JSON,Object,setTimeout,clearTimeout});
-        await window.listeners.pywebviewready();
-        window.parityui.onState({hybrid:{enabled:false,review_model:'',manage_memory:true},colibri:{}});
-        await window.parityui.openSettings();
-        assert.equal(elements.get('hybrid-enabled').disabled,true);   // no reviewer model yet
-        elements.get('hybrid-model').value='colibri-8b';
-        elements.get('hybrid-model').listeners.input();
-        assert.equal(elements.get('hybrid-enabled').disabled,false);
-        elements.get('hybrid-enabled').checked=true;
-        await elements.get('hybrid-model').listeners.change();
-        assert.equal(JSON.stringify(saved.at(-1)),'[true,"colibri-8b",true]');
-        assert.equal(elements.get('hybrid-status').textContent,'Saved.');
-        // Picking another reviewer by clearing the field first keeps quality review on.
-        elements.get('hybrid-model').value='';
-        elements.get('hybrid-model').listeners.input();
-        assert.equal(elements.get('hybrid-enabled').disabled,true);
-        elements.get('hybrid-model').value='colibri-14b';
-        elements.get('hybrid-model').listeners.input();
-        assert.equal(elements.get('hybrid-enabled').checked,true);
-        await elements.get('hybrid-model').listeners.change();
-        assert.equal(JSON.stringify(saved.at(-1)),'[true,"colibri-14b",true]');
-        ''')
-
-    @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
-    def test_quality_review_never_saves_before_the_saved_settings_are_read(self):
-        self.run_scenario(r'''
-        const saved = [];
-        window.pywebview.api.set_hybrid_settings = async (...args) => { saved.push(args); return {ok:true,hybrid:{enabled:args[0],review_model:args[1],manage_memory:args[2]}}; };
-        window.pywebview.api.update_status = async () => ({ok:true});
-        vm.runInNewContext(fs.readFileSync(require('node:path').join(require('node:path').dirname(process.argv[1]),'parity.js'),'utf8'),
-          {document,window,Map,Set,Error,String,Number,Boolean,Array,Date,Math,JSON,Object,setTimeout,clearTimeout});
-        await window.parityui.openSettings();                     // the engine state has not arrived: the form is empty
-        elements.get('hybrid-memory').checked=false;
-        await elements.get('hybrid-memory').listeners.change();
-        assert.equal(saved.length,0);
-        ''')
 
     @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
     def test_status_bar_shows_how_full_the_context_is_outside_chats(self):
@@ -780,6 +737,8 @@ class StaticTests(unittest.TestCase):
         elements.get('sharing-enabled').checked=true;document.getElementById('sharing-address').value='192.168.1.10';
         await elements.get('sharing-enabled').listeners.change();
         assert.deepEqual(calls.at(-1),['sharing',true,'192.168.1.10',false,false]);
+        window.sharingui.onEvent({type:'job_done',operation:'sharing'});
+        await new Promise(resolve=>setImmediate(resolve));
         // Sharing AI is its own choice, and each paired device needs its own tick.
         window.pywebview.api.sharing_state=async()=>({ok:true,enabled:true,usage:false,ai:true,host:null,peers:{pc:{address:'192.168.1.20',port:1,name:'Studio-PC'}},clients:[{id:'abcdef0123456789',ai:false},{id:'fedcba9876543210',name:'Lucas-MacBook',ai:false}]});
         window.pywebview.api.allow_shared_ai=async (...args)=>{calls.push(['allow',...args]);return {ok:true,clients:[{id:'abcdef0123456789',ai:true}]};};
@@ -795,16 +754,49 @@ class StaticTests(unittest.TestCase):
         assert.deepEqual(calls.at(-1),['allow','abcdef0123456789',true]);
         await elements.get('sharing-ai').listeners.change();
         assert.deepEqual(calls.at(-1),['sharing',true,'192.168.1.10',false,true]);
-        let handled = false;
-        elements.get('pair-address').listeners.paste({
-          clipboardData:{getData:()=> ' 192.168.1.20:49152 '},
-          preventDefault(){handled = true;}
-        });
-        assert(handled);
-        assert.equal(elements.get('pair-address').value,'192.168.1.20');
-        assert.equal(elements.get('pair-port').value,'49152');
         window.sharingui.onEvent({type:'job_done',operation:'sharing',result:{peer_id:'peer'}});
         assert.equal(elements.get('sharing-status').textContent,'Device paired securely. Open Compute to check live usage.');
+        ''')
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
+    def test_pairing_panel_refreshes_visible_codes_and_accepts_a_single_endpoint(self):
+        self.run_scenario(r'''
+        let now = 1000, tick, refreshes = 0;
+        window.setInterval = callback => { tick = callback; return 1; };
+        window.clearInterval = () => {};
+        vm.runInNewContext(fs.readFileSync(require('node:path').join(require('node:path').dirname(process.argv[1]),'sharing.js'),'utf8'),
+          {document,window,Date:{now:()=>now}});
+        const api = window.pywebview.api, el = id => document.getElementById(id);
+        const host = {address:'192.168.1.10', port:1234, verification_code:'0123456789ABCDEF'};
+        api.sharing_state = async () => ({ok:true,enabled:true,host:{...host,pin:'001234',expires_at:2}});
+        api.refresh_pairing_pin = async () => ({
+          ok:true,enabled:true,host:{...host,pin:++refreshes === 1 ? '005678' : null,expires_at:4}
+        });
+        api.pair_device = async (...args) => { calls.push(args); return {ok:true}; };
+        await window.sharingui.openSettings();
+        assert.equal(el('sharing-pin').textContent,'001234');
+        el('sharing-details').getClientRects = () => [];
+        now = 2000;
+        await tick();
+        assert.equal(refreshes,0);
+        el('sharing-details').getClientRects = () => [{}];
+        await tick();
+        assert.equal(el('sharing-pin').textContent,'005678');
+        now = 4000;
+        await tick();
+        await tick();
+        assert.equal(refreshes,2);
+        assert.equal(el('sharing-pin').textContent,'');
+        assert.match(el('sharing-expiry').textContent,/used or locked/);
+        el('pair-endpoint').value = '192.168.1.10:0';
+        el('pair-code').value = host.verification_code;
+        el('pair-pin').value = '005678';
+        await el('pair-form').listeners.submit({preventDefault(){}});
+        assert.equal(calls.length,0);
+        el('pair-endpoint').value = '192.168.1.10:1234';
+        await el('pair-form').listeners.submit({preventDefault(){}});
+        assert.deepEqual(calls[0],['192.168.1.10',1234,host.verification_code,'005678']);
+        assert.equal(el('pair-pin').value,'');
         ''')
 
     @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
@@ -875,7 +867,7 @@ class StaticTests(unittest.TestCase):
         pairing.open=true;
         pairing.listeners.toggle();
         assert.deepEqual(calls.at(-1),['sharing_state']);
-        for (const [id,value] of [['address','192.168.1.20'],['port','49152'],['code','0123456789abcdef'],['pin','012345']]) {
+        for (const [id,value] of [['endpoint','192.168.1.20:49152'],['code','0123456789abcdef'],['pin','012345']]) {
           document.getElementById('pair-'+id).value=value;
         }
         elements.get('pair-form').listeners.submit({preventDefault(){}});
@@ -916,14 +908,14 @@ class StaticTests(unittest.TestCase):
         assert.equal(elements.get('internet-dialog').open,false);
         ''')
 
-    def test_every_authored_translation_id_exists_and_forms_are_not_nested(self):
+    def test_static_markup_has_translations_valid_forms_and_accessible_ai_notices(self):
         root = Path(__file__).parent / "webui" / "static"
         source = (root / "strings.js").read_text(encoding="utf-8")
         def unique(pairs):
             self.assertEqual(len(pairs), len(dict(pairs)), "Translation IDs must be unique")
             return dict(pairs)
         messages = json.loads(source.split("const it = ", 1)[1].split(";\n  const en", 1)[0], object_pairs_hook=unique)
-        ids, missing, nested = set(), [], []
+        ids, missing, nested = {}, [], []
         class Page(HTMLParser):
             form = False
             def handle_starttag(self, tag, attrs):
@@ -931,7 +923,7 @@ class StaticTests(unittest.TestCase):
                     if key == "id":
                         if value in ids:
                             nested.append("Duplicate ID: " + value)
-                        ids.add(value)
+                        ids[value] = dict(attrs)
                     if key.startswith("data-i18n") and value not in messages:
                         missing.append(value)
                 if tag == "form":
@@ -942,6 +934,21 @@ class StaticTests(unittest.TestCase):
                 if tag == "form":
                     self.form = False
         Page().feed((root / "index.html").read_text(encoding="utf-8"))
+        descriptions = {
+            "welcome-view": "welcome-ai-notice",
+            "prompt": "chat-ai-notice",
+            "dev-task": "dev-ai-notice",
+            "photo-video-prompt": "photo-video-ai-notice photo-video-disclosure",
+            "infinite-prompt": "infinite-ai-notice infinite-disclosure",
+            "infinite-save": "infinite-disclosure",
+        }
+        for control, expected in descriptions.items():
+            with self.subTest(control=control):
+                self.assertEqual(ids[control].get("aria-describedby"), expected)
+                for notice in expected.split():
+                    self.assertNotIn("hidden", ids[notice])
+                    message = ids[notice]["data-i18n"]
+                    self.assertNotEqual(messages[message], message)
         ids.clear()
         Page().feed((root / "compute-window.html").read_text(encoding="utf-8"))
         self.assertEqual(missing, [])
@@ -984,27 +991,6 @@ class StaticTests(unittest.TestCase):
         await click('create-shortcut'); assert.match(el('shortcut-result').textContent,/shortcut created/);
         ''')
 
-    @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
-    def test_reviewer_model_offers_served_colibri_models_and_explains_when_there_are_none(self):
-        self.run_scenario(r'''
-        vm.runInNewContext(fs.readFileSync(require('node:path').join(require('node:path').dirname(process.argv[1]),'parity.js'),'utf8'), {document,window,Map,Set,Error,String,Number,Boolean,Array,URL});
-        const el = id => document.getElementById(id);
-        window.pywebview.api.update_status = async () => ({ok:true, can_rollback:false, restart_ready:false});
-        await window.parityui.openSettings();
-        assert.match(el('hybrid-model-hint').textContent, /Optional/);
-        const hybrid = {enabled:false, review_model:'', manage_memory:true};
-        window.parityui.onState({hybrid, colibri:{installed:false, models:[]}});
-        assert.equal(el('hybrid-model-options').children.length, 0);
-        assert.match(el('hybrid-model-hint').textContent, /Optional/);
-        assert.match(el('hybrid-model').placeholder, /No Colibri model/);
-        window.parityui.onState({hybrid, colibri:{installed:true, folder:'C:/colibri', state:'offline', models:[]}});
-        assert.match(el('hybrid-model-hint').textContent, /Start Colibri in Models/);
-        window.parityui.onState({hybrid, colibri:{installed:true, folder:'C:/colibri', state:'ready', models:['qwen-reviewer', '<b>odd</b>']}});
-        assert.deepEqual(el('hybrid-model-options').children.map(option => option.value), ['qwen-reviewer', '<b>odd</b>']);
-        assert.equal(el('hybrid-model-options').children[1].children.length, 0);
-        assert.match(el('hybrid-model-hint').textContent, /serving now/);
-        assert.match(el('hybrid-model').placeholder, /Choose a Colibri model/);
-        ''')
 
     @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
     def test_parity_feedback_updates_and_deploy_confirmation(self):
@@ -1241,6 +1227,15 @@ class StaticTests(unittest.TestCase):
         await elements.get('project-form').listeners.submit({preventDefault(){}});
         const environment=calls.find(item=>item[0]==='project').at(-1);
         assert.equal(environment.backend,'Colibri'); assert.equal(environment.model,'served');
+        const issue = "Start a new plain chat for Colibri. Choose Ollama to continue this chat.";
+        api.open_chat=async()=>({ok:true,chat:structuredClone(saved),colibri_issue:issue});
+        await window.app.refreshChat('chat-a');
+        assert.equal(elements.get('model').children[1].disabled,true);
+        elements.get('model').value=JSON.stringify(['Colibri','served']);
+        elements.get('model').listeners.change();
+        assert.equal(elements.get('send').disabled,true);
+        assert.equal(elements.get('attach').disabled,true);
+        assert.equal(elements.get('footnote').textContent,issue);
         ''')
 
     @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")

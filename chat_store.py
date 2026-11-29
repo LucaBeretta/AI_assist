@@ -198,6 +198,8 @@ class ChatStore:
             _timestamp(chat.get(field), field)
         if "_manual_title" in chat and type(chat["_manual_title"]) is not bool:
             raise ChatStoreError("Chat _manual_title must be true or false.")
+        if "_colibri_plain_history" in chat and type(chat["_colibri_plain_history"]) is not bool:
+            raise ChatStoreError("Chat _colibri_plain_history must be true or false.")
         record = deepcopy(chat)
         if record.get("project_id") is not None and (not isinstance(record["project_id"], str) or not _CHAT_ID.fullmatch(record["project_id"])):
             raise ChatStoreError("Chat project_id must be a canonical UUID or null.")

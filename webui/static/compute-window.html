@@ -92,17 +92,20 @@
           <label class="check-row"><input id="sharing-usage" type="checkbox"><span><span data-i18n="Also share this computer's CPU, RAM and GPU usage with paired devices"></span><span class="setting-hint" data-i18n="Only devices you paired with a PIN can read it, while pairing is on. Off every time AI Assist starts."></span></span></label>
           <label class="check-row"><input id="sharing-ai" type="checkbox"><span><span data-i18n="Also let devices I allow use this computer's AI"></span><span class="setting-hint" data-i18n="They can see its models and chat with them, encrypted, while pairing is on. No files, commands or downloads. Off every time AI Assist starts."></span></span></label>
           <div id="sharing-details" hidden>
-            <p class="setting-hint" data-i18n="Compare this certificate code on the other device before entering the PIN. PIN expires after 120 seconds; three attempts."></p>
-            <dl><dt data-i18n="Address"></dt><dd id="sharing-endpoint" class="mono"></dd><dt data-i18n="Certificate code"></dt><dd id="sharing-code" class="mono"></dd><dt>PIN</dt><dd id="sharing-pin" class="mono"></dd></dl>
-            <button id="sharing-new-pin" class="btn" type="button" data-i18n="New pairing PIN"></button>
+            <p class="setting-hint" data-i18n="On the other computer, open LAN pairing and choose Connect to another computer."></p>
+            <dl class="pairing-details">
+              <dt data-i18n="Address and port"></dt><dd id="sharing-endpoint" class="mono"></dd>
+              <dt data-i18n="Certificate code"></dt><dd id="sharing-code" class="mono"></dd>
+              <dt data-i18n="Six-digit pairing code"></dt><dd><strong id="sharing-pin" class="pairing-pin mono"></strong><span id="sharing-expiry" class="setting-hint"></span></dd>
+            </dl>
+            <button id="sharing-new-pin" class="btn" type="button" data-i18n="Get a new code"></button>
           </div>
-          <details class="setting-details"><summary data-i18n="Pair another device"></summary>
+          <details class="setting-details"><summary data-i18n="Connect to another computer"></summary>
             <form id="pair-form">
-              <p class="setting-hint" data-i18n="Paste the host's displayed address to fill in its IPv4 address and port. Compare the certificate code on the host before entering the PIN."></p>
-              <label class="setting-row"><span class="setting-title" data-i18n="Target LAN IPv4 address"></span><input class="setting-input mono" id="pair-address" type="text" required autocomplete="off"></label>
-              <label class="setting-row"><span class="setting-title" data-i18n="Port"></span><input class="setting-input mono" id="pair-port" type="number" min="1" max="65535" required></label>
+              <p class="setting-hint" data-i18n="Enter the address shown on the other computer. Check its certificate code before entering the six-digit pairing code."></p>
+              <label class="setting-row"><span class="setting-title" data-i18n="Address and port"></span><input class="setting-input mono" id="pair-endpoint" type="text" placeholder="192.168.1.10:12345" maxlength="21" spellcheck="false" required autocomplete="off"></label>
               <label class="setting-row"><span class="setting-title" data-i18n="Certificate code"></span><input class="setting-input mono" id="pair-code" type="text" pattern="[0-9A-Fa-f]{16}" required autocomplete="off"></label>
-              <label class="setting-row"><span class="setting-title">PIN</span><input class="setting-input mono" id="pair-pin" type="password" inputmode="numeric" pattern="[0-9]{6}" required autocomplete="off"></label>
+              <label class="setting-row"><span class="setting-title" data-i18n="Six-digit pairing code"></span><input class="setting-input mono" id="pair-pin" type="password" inputmode="numeric" pattern="[0-9]{6}" required autocomplete="off"></label>
               <div class="setting-actions"><button id="pair-submit" class="btn" type="submit" data-i18n="Pair device"></button></div>
             </form>
           </details>

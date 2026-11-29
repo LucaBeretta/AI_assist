@@ -8,7 +8,7 @@ window.parityui = (() => {
   const show = id => { const dialog = el(id); if (dialog.showModal) dialog.showModal(); else dialog.open = true; };
   const close = id => { const dialog = el(id); if (dialog.close) dialog.close(); else dialog.open = false; };
   const jobs = new Map(), terminal = new Set();
-  let feedback = null, catalog = [], hybrid = null, qualityDirty = false, colibriState = null;
+  let feedback = null, catalog = [], colibriState = null;
   const updateOperations = ["updates", "install_update", "rollback_update"];
   function offerInstall(available) {
     el("install-update").hidden = el("hourly-install").hidden = !available;
@@ -118,8 +118,6 @@ window.parityui = (() => {
   });
   el("feedback-cancel").addEventListener("click", () => close("feedback-dialog"));
   function onState(state) {
-    hybrid = state.hybrid || {enabled: false, review_model: "", manage_memory: true};
-    if (!qualityDirty) el("dev-quality").checked = hybrid.enabled;
     colibriState = state.colibri || {};
     renderColibriState();
   }
@@ -127,18 +125,6 @@ window.parityui = (() => {
     if (!colibriState) return;
     el("colibri-folder").value = colibriState.folder || "";
     el("colibri-state").textContent = t(colibriState.state || "offline") + (colibriState.context_length ? " · " + t("Context length") + ": " + colibriState.context_length : "");
-    renderReviewerChoices();
-  }
-  // Quality review is optional: offer the models Colibri is serving now and say what to do when there are none.
-  function renderReviewerChoices() {
-    const models = Array.isArray(colibriState?.models) ? colibriState.models : [];
-    el("hybrid-model-options").replaceChildren(...models.map(name => { const option = document.createElement("option"); option.value = name; return option; }));
-    el("hybrid-model").placeholder = models.length ? t("Choose a Colibri model") : t("No Colibri model available");
-    el("hybrid-model-hint").textContent = models.length
-      ? t("Choose one of the models Colibri is serving now.")
-      : colibriState?.installed
-        ? t("Start Colibri in Models to list its models. Until then, leave quality review off.")
-        : t("Optional. Colibri is a second AI engine that you install separately. Without it, leave quality review off and Ollama works as usual.");
   }
   async function openSettings() {
     try {
@@ -146,36 +132,7 @@ window.parityui = (() => {
       el("rollback-update").hidden = !state.can_rollback;
       el("restart-update").hidden = !state.restart_ready;
     } catch (error) { el("update-result").textContent = error.message; }
-    // The hint must also show when the engine state never arrived (for example, Ollama offline).
-    renderReviewerChoices();
-    if (!hybrid) return;
-    el("hybrid-enabled").checked = hybrid.enabled; el("hybrid-model").value = hybrid.review_model; el("hybrid-memory").checked = hybrid.manage_memory;
-    reviewWanted = hybrid.enabled;
-    syncReviewer();
   }
-  // Quality review saves as soon as something changes. It can only be on once a reviewer model is chosen:
-  // while the model field is empty (for example while picking another model) the box is greyed out,
-  // and the person's choice comes back with the next model.
-  let reviewWanted = false;
-  function syncReviewer() {
-    const box = el("hybrid-enabled");
-    const chosen = Boolean(el("hybrid-model").value.trim());
-    if (!box.disabled) reviewWanted = box.checked;
-    box.disabled = !chosen;
-    box.checked = chosen && reviewWanted;
-  }
-  async function saveReviewer() {
-    syncReviewer();
-    if (!hybrid) return;  // the saved settings have not been read yet: never overwrite them with an empty form
-    try {
-      const result = await call("set_hybrid_settings", el("hybrid-enabled").checked, el("hybrid-model").value.trim(), el("hybrid-memory").checked);
-      hybrid = result.hybrid; qualityDirty = false; el("dev-quality").checked = hybrid.enabled; el("hybrid-status").textContent = t("Saved.");
-    } catch (failure) { el("hybrid-status").textContent = failure.message; }
-  }
-  el("hybrid-form").addEventListener("submit", event => { event.preventDefault(); saveReviewer(); });
-  for (const id of ["hybrid-enabled", "hybrid-memory", "hybrid-model"]) el(id).addEventListener("change", saveReviewer);
-  el("hybrid-model").addEventListener("input", syncReviewer);
-  el("dev-quality").addEventListener("change", () => { qualityDirty = true; });
   el("check-updates").addEventListener("click", () => start("check_updates", [], "updates"));
   el("install-update").addEventListener("click", () => start("install_update", [], "install_update"));
   el("hourly-install").addEventListener("click", async () => {

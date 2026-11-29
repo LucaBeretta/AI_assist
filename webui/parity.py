@@ -1,6 +1,4 @@
 """JSON adapters over existing updates, feedback, capability and launcher logic."""
-from copy import deepcopy
-import json
 import os
 import re
 import shlex
@@ -19,29 +17,6 @@ from update_checker import check_update
 import vercel_deploy
 import network_gate
 from webui.api_utils import json_method
-from webui.local_files import write_utf8
-
-
-HYBRID_DEFAULTS = {"enabled": False, "review_model": "", "manage_memory": True}
-
-
-def hybrid_settings(directory):
-    try:
-        value = json.loads((Path(directory) / "hybrid.settings").read_text(encoding="utf-8"))
-        return validate_hybrid(value)
-    except (OSError, ValueError, TypeError):
-        return dict(HYBRID_DEFAULTS)
-
-
-def validate_hybrid(value):
-    if not isinstance(value, dict) or set(value) != set(HYBRID_DEFAULTS):
-        raise ValueError("Choose enabled, review_model and manage_memory for quality review.")
-    if type(value["enabled"]) is not bool or type(value["manage_memory"]) is not bool:
-        raise ValueError("Quality review options must be true or false.")
-    model = value["review_model"]
-    if not isinstance(model, str) or len(model) > 256 or any(c in model for c in "\r\n") or (value["enabled"] and not model.strip()):
-        raise ValueError("Choose a Colibri reviewer model (up to 256 characters).")
-    return {**value, "review_model": model.strip()}
 
 
 APP_ROOT = Path(__file__).resolve().parent.parent
@@ -186,8 +161,8 @@ class ParityApi:
         return {"ok": True, "backend": backend, "metadata": metadata}
 
     def _require_colibri_idle(self):
-        if self._closed or self._jobs.busy("colibri") or self._developer.uses_colibri():
-            raise ValueError("Stop the active Colibri operation or quality review first.")
+        if self._closed or self._jobs.busy("colibri"):
+            raise ValueError("Stop the active Colibri operation first.")
         if any(item["record"].get("backend", item["record"]["environment"]["backend"]) == "Colibri" for item in self._chats.active_streams()):
             raise ValueError("Stop Colibri chat streams before changing the server or model.")
 
@@ -273,13 +248,3 @@ class ParityApi:
     def cancel_job(self, job_id):
         self._internet.block_pending()
         return self._jobs.cancel(job_id)
-
-    @json_method
-    def set_hybrid_settings(self, enabled, review_model, manage_memory=True):
-        value = validate_hybrid(dict(enabled=enabled, review_model=review_model, manage_memory=manage_memory))
-        with self._lock:
-            if self._closed:
-                raise RuntimeError("The web UI is closing.")
-            write_utf8(self._store.directory / "hybrid.settings", json.dumps(value, ensure_ascii=False))
-            self._hybrid = value
-        return {"ok": True, "hybrid": deepcopy(value)}

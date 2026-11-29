@@ -60,11 +60,11 @@ def serve(address, directory, incoming, outgoing, factory=PairingHost, share_usa
             except Exception:
                 pass
         host.start()
-        def new_pin():
+        def pairing_details(pin, seconds):
             return {"ok": True, "address": address, "port": host.port,
                     "verification_code": verification_code(host.fingerprint),
-                    "pin": host.window.open(), "expires_at": time.time() + PAIRING_TTL}
-        reply(new_pin())
+                    "pin": pin, "expires_at": time.time() + seconds}
+        reply(pairing_details(host.window.open(), PAIRING_TTL))
         while True:
             line = incoming.readline(1025)
             if not line:
@@ -74,9 +74,12 @@ def serve(address, directory, incoming, outgoing, factory=PairingHost, share_usa
             command = json.loads(line)
             if command == {"command": "close"}:
                 break
-            if command != {"command": "new_pin"}:
+            if command == {"command": "new_pin"}:
+                reply(pairing_details(host.window.open(), PAIRING_TTL))
+            elif command == {"command": "refresh_pin"}:
+                reply(pairing_details(*host.window.refresh()))
+            else:
                 raise ValueError("Unknown pairing control message.")
-            reply(new_pin())
     except Exception as error:
         reply({"ok": False, "error": str(error)})
     finally:
