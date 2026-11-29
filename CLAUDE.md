@@ -6,6 +6,15 @@ Context for Claude sessions on this repository. The repository guidelines (struc
 
 This repository is public: keep secrets and personal details out of this file.
 
+## AI Act and release gates
+
+- Product baseline: Luca Beretta owns the integrating AI system; EU target market; initial free source/desktop distribution with freemium/future paid tiers; local-first productivity, coding and creative tool, not intended for Annex III high-risk decisions or Article 5 prohibited practices.
+- Keep user-facing Article 50(1) AI interaction notices on first run and chat, and Article 50(4) synthetic-media notices in ComfyUI photo-to-video and Infinite generation views. Keep EN/IT localization and accessible semantic markup.
+- User-visible disclosure is distinct from machine-readable Article 50(2) provenance. Current ComfyUI and Infinite output paths copy producer bytes without adding or verifying an AI Assist provenance marker; do not claim Article 50(2) is satisfied.
+- Network, data retention, release, and security changes require owner approval. Current unsandboxed shell/Blender/Infinite risks are accepted only for pre-release with user confirmation gates.
+- Before paid launch with billing, cloud accounts, or hosted APIs, require formal Privacy Policy, Terms of Service, DPIA review, and legal counsel review.
+- Validate statements in `PRIVACY.md` against actual feature configuration; local-first does not imply that remote/cloud requests or user-approved uploads never leave the device.
+
 ## Working with the owner
 
 - The owner (Luca Beretta) is not a developer. Explain in plain language with short steps, avoid jargon, and say what a change means for people using the app. They write in English or Italian; answer in the language of their message. They often follow along from a phone.

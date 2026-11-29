@@ -138,6 +138,7 @@
           <span class="brand-name"><span data-i18n="◇ AI Assist"></span></span>
           <h1 id="welcome-title"><span data-i18n="Your first local conversation"></span></h1>
           <p class="welcome-lead"><span data-i18n="Choose a model that fits this computer. Your conversations stay here."></span></p>
+          <p class="ai-transparency-notice" role="note" data-i18n="AI Assist is an AI system. You are interacting with AI; its responses may be inaccurate and should be reviewed."></p>
           <section class="side-group"><h2><span data-i18n="This computer"></span></h2><p id="welcome-hardware" class="mono"><span data-i18n="Reading hardware…"></span></p></section>
           <section id="welcome-character" class="side-group" hidden><h2 data-i18n="Your 3D character"></h2>
             <p class="setting-hint" data-i18n="Make a character that looks like you. Blender builds it on this computer; nothing goes online."></p>
@@ -195,6 +196,7 @@
         </div>
       </header>
 
+      <p class="ai-transparency-notice chat-ai-notice" role="note" data-i18n="AI Assist is an AI system. You are interacting with AI; its responses may be inaccurate and should be reviewed."></p>
       <div id="project-bar" class="project-bar" hidden>
         <div class="project-bar-info">
           <span id="project-bar-name" class="strong"></span>
@@ -455,6 +457,7 @@
             <form id="photo-video-form" class="generate-panel" aria-labelledby="photo-video-title">
               <h2 id="photo-video-title" data-i18n="Photo to video"></h2>
               <p class="setting-hint" data-i18n="Requires local ComfyUI and Wan 2.2 TI2V 5B."></p>
+              <p class="ai-transparency-notice" role="note" data-i18n="This feature generates synthetic video from your photo and prompt. The result is AI-generated; review it before sharing."></p>
               <label class="field"><span data-i18n="Photo (JPEG or PNG, up to 10 MB)"></span>
                 <input id="photo-video-image" type="file" accept="image/jpeg,image/png" required>
               </label>
@@ -476,6 +479,7 @@
               <div class="generate-stage">
                 <p id="photo-video-empty" class="setting-hint" data-i18n="Your video will appear here."></p>
                 <video id="photo-video-preview" class="photo-video-preview" aria-labelledby="photo-video-preview-title" controls playsinline hidden></video>
+                <p class="ai-transparency-notice" role="note" data-i18n="This feature generates synthetic video from your photo and prompt. The result is AI-generated; review it before sharing."></p>
               </div>
             </section>
           </div>
@@ -483,6 +487,7 @@
             <form id="infinite-form" class="generate-panel" aria-labelledby="infinite-title">
               <h2 id="infinite-title" data-i18n="Pictures and sound with Infinite"></h2>
               <p class="setting-hint" data-i18n="Describe a moving picture, with or without music. A model on this computer writes it as an Infinite patch, and the free Infinite app makes the clip."></p>
+              <p class="ai-transparency-notice" role="note" data-i18n="This feature generates synthetic media (video and sometimes sound) from your description using AI. Review the result before sharing."></p>
               <p id="infinite-missing" class="setting-hint" hidden data-i18n="Infinite is not installed on this computer. Install it for free from github.com/n1m21n/Infinite, then try again."></p>
               <label class="field"><span data-i18n="What should it look and sound like?"></span>
                 <textarea id="infinite-prompt" rows="4" maxlength="1500" required></textarea>
@@ -509,6 +514,7 @@
               <div class="generate-stage">
                 <p id="infinite-empty" class="setting-hint" data-i18n="Your clip will appear here."></p>
                 <video id="infinite-preview" class="photo-video-preview" aria-labelledby="infinite-preview-title" controls playsinline loop hidden></video>
+                <p class="ai-transparency-notice" role="note" data-i18n="This feature generates synthetic media (video and sometimes sound) from your description using AI. Review the result before sharing."></p>
               </div>
               <div id="infinite-actions" class="model-actions" hidden>
                 <button id="infinite-save" class="btn primary" type="button" data-i18n="Save clip"></button>

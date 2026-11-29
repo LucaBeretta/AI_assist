@@ -41,7 +41,7 @@ def run_smoke(directory):
     reply = "Native bridge smoke reply."
     failure = []
     native_start = webview.start
-    save(directory, {"first_run_complete": True})
+    save(directory, {"first_run_complete": False})
 
     def fake_reply(messages, model=None, on_chunk=None, **options):
         on_chunk(reply)
@@ -54,7 +54,32 @@ def run_smoke(directory):
                 if not window.events.loaded.wait(20):
                     raise AssertionError("The desktop page did not load.")
                 start_engine()
-                wait_for(window, "Boolean(window.app?.currentChat()?.id && !document.getElementById('send').disabled)")
+                wait_for(window, "!document.getElementById('welcome-view').hidden")
+                checks = window.evaluate_js("""(() => {
+                  const notices = [...document.querySelectorAll('.ai-transparency-notice')];
+                  const expected = [
+                    'AI Assist is an AI system. You are interacting with AI; its responses may be inaccurate and should be reviewed.',
+                    'This feature generates synthetic video from your photo and prompt. The result is AI-generated; review it before sharing.',
+                    'This feature generates synthetic media (video and sometimes sound) from your description using AI. Review the result before sharing.'
+                  ];
+                  if (notices.length !== 6 || notices.some(item => item.getAttribute('role') !== 'note')) return false;
+                  if (expected.some(text => !notices.some(item => item.getAttribute('data-i18n') === text && item.textContent.trim() === text))) return false;
+                  const welcome = notices.find(item => item.closest('#welcome-view'));
+                  if (!welcome || getComputedStyle(welcome).display === 'none' || welcome.getClientRects().length === 0) return false;
+                  window.i18n.setLanguage('it');
+                  const translated = [
+                    'AI Assist è un sistema di IA. Stai interagendo con un sistema di IA; le risposte possono essere inesatte e vanno verificate.',
+                    'Questa funzione genera un video sintetico dalla tua foto e dal prompt. Il risultato è generato dall’IA: controllalo prima di condividerlo.',
+                    'Questa funzione genera contenuti sintetici (video e, talvolta, audio) dalla tua descrizione usando l’IA. Controlla il risultato prima di condividerlo.'
+                  ];
+                  if (translated.some(text => !notices.some(item => item.textContent.trim() === text))) return false;
+                  window.i18n.setLanguage('en');
+                  return true;
+                })()""")
+                if not checks:
+                    raise AssertionError("The native WebView did not render and translate all accessible AI notices.")
+                window.evaluate_js("window.app.showView('chat')")
+                wait_for(window, "!document.getElementById('chat-view').hidden && document.querySelector('.chat-ai-notice').getClientRects().length > 0")
                 window.evaluate_js("window.app.setPrompt('Verify the native chat bridge.'); document.getElementById('send').click();")
                 wait_for(window, "document.getElementById('messages').textContent.includes('Native bridge smoke reply.')")
             except Exception as error:

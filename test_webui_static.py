@@ -946,6 +946,20 @@ class StaticTests(unittest.TestCase):
         Page().feed((root / "compute-window.html").read_text(encoding="utf-8"))
         self.assertEqual(missing, [])
         self.assertEqual(nested, [])
+        page = (root / "index.html").read_text(encoding="utf-8")
+        self.assertEqual(page.count('data-i18n="AI Assist is an AI system. You are interacting with AI; its responses may be inaccurate and should be reviewed."'), 2)
+        self.assertEqual(page.count('data-i18n="This feature generates synthetic video from your photo and prompt. The result is AI-generated; review it before sharing."'), 2)
+        self.assertEqual(page.count('data-i18n="This feature generates synthetic media (video and sometimes sound) from your description using AI. Review the result before sharing."'), 2)
+        notices = []
+        class NoticePage(HTMLParser):
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if "ai-transparency-notice" in attrs.get("class", "").split():
+                    notices.append(attrs)
+        NoticePage().feed(page)
+        self.assertEqual(len(notices), 6)
+        self.assertTrue(all(item.get("role") == "note" for item in notices))
+        self.assertTrue(all("data-i18n" in item for item in notices))
 
     @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
     def test_update_controls_follow_native_job_results(self):

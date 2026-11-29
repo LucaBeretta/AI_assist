@@ -658,6 +658,18 @@ html:not([data-platform="windows"]) .windows-only { display: none; }
 .welcome h1 { margin: 24px 0 10px; font-size: clamp(26px, 4vw, 36px); line-height: 1.2; letter-spacing: -.025em; font-weight: 600; color: var(--strong); }
 .welcome h2 { font-size: 15px; font-weight: 600; }
 .welcome-lead { color: var(--muted); margin: 0 0 32px; max-width: 48ch; }
+.ai-transparency-notice {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-inline-start: 3px solid var(--accent);
+  border-radius: var(--r-sm);
+  background: var(--raised);
+  color: var(--body-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.chat-ai-notice { margin: 0 24px 8px; }
+
 .welcome-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 24px; }
 .welcome .side-group { margin: 20px 0; padding: 16px 0; border-bottom: 1px solid var(--border); }
 .welcome .field select { padding: 10px; background: var(--panel); border: 1px solid var(--border-2); border-radius: var(--r); }
