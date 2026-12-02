@@ -1007,6 +1007,34 @@ class StaticTests(unittest.TestCase):
         ''')
 
     @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
+    def test_a_found_colibri_folder_is_only_suggested_until_the_person_chooses_it(self):
+        self.run_scenario(r'''
+        vm.runInNewContext(fs.readFileSync(require('node:path').join(require('node:path').dirname(process.argv[1]),'strings.js'),'utf8'),{document,window,Object,String,RegExp});
+        vm.runInNewContext(fs.readFileSync(require('node:path').join(require('node:path').dirname(process.argv[1]),'parity.js'),'utf8'), {document,window,Map,Set,Error,String,Number,Boolean,Array,URL});
+        const el = id => document.getElementById(id);
+        const api = window.pywebview.api, saved = [];
+        api.set_colibri_folder = async folder => { saved.push(folder); return {ok:true, folder}; };
+        const hybrid = {enabled:false, review_model:'', manage_memory:true};
+        window.parityui.onState({hybrid, colibri:{installed:false, folder:null, suggested:'/home/me/colibri-main', models:[]}});
+        assert.equal(el('colibri-folder').value, '');
+        assert.match(el('colibri-folder-note').textContent, /Found colibri in \/home\/me\/colibri-main\. It runs only after you choose it/);
+        assert.equal(el('colibri-use-suggested').hidden, false);
+        assert.deepEqual(saved, []);
+        await el('colibri-use-suggested').listeners.click();
+        assert.deepEqual(saved, ['/home/me/colibri-main']);
+        assert.equal(el('colibri-folder').value, '/home/me/colibri-main');
+        assert.equal(el('colibri-use-suggested').hidden, true);
+        assert.equal(el('colibri-folder-note').textContent, '');
+        window.i18n.setLanguage('it');
+        window.parityui.onState({hybrid, colibri:{installed:false, folder:null, models:[],
+          problem:'Other people on this computer can change /srv/colibri, so AI Assist will not run colibri from it. Remove their write access (chmod go-w) or choose another folder.'}});
+        assert.match(el('colibri-folder-note').textContent, /^Altre persone su questo computer possono modificare \/srv\/colibri/);
+        assert.equal(el('colibri-use-suggested').hidden, true);
+        window.parityui.onState({hybrid, colibri:{installed:false, folder:null, models:[], suggested:'/home/me/colibri'}});
+        assert.match(el('colibri-folder-note').textContent, /^Trovato colibri in \/home\/me\/colibri\. Parte solo/);
+        ''')
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
     def test_parity_feedback_updates_and_deploy_confirmation(self):
         self.run_scenario(r'''
         vm.runInNewContext(fs.readFileSync(require('node:path').join(require('node:path').dirname(process.argv[1]),'parity.js'),'utf8'), {document,window,Map,Set,Error,String,Number,Boolean,Array,URL});

@@ -127,6 +127,12 @@ window.parityui = (() => {
     if (!colibriState) return;
     el("colibri-folder").value = colibriState.folder || "";
     el("colibri-state").textContent = t(colibriState.state || "offline") + (colibriState.context_length ? " · " + t("Context length") + ": " + colibriState.context_length : "");
+    // colibri runs only from a folder the person chose: a found one is just a suggestion.
+    const suggested = !colibriState.folder && typeof colibriState.suggested === "string" ? colibriState.suggested : "";
+    el("colibri-folder-note").textContent = colibriState.folder ? ""
+      : colibriState.problem ? window.i18n?.gate?.(colibriState.problem) || colibriState.problem
+      : suggested ? t("Found colibri in {v0}. It runs only after you choose it.", {v0: suggested}) : "";
+    el("colibri-use-suggested").hidden = !suggested;
     renderReviewerChoices();
   }
   // Quality review is optional: offer the models Colibri is serving now and say what to do when there are none.
@@ -192,8 +198,17 @@ window.parityui = (() => {
     try { await call("create_shortcut"); el("shortcut-result").textContent = t("Desktop shortcut created."); }
     catch (error) { el("shortcut-result").textContent = error.message; }
   });
+  async function useColibriFolder(path) {
+    const saved = await call("set_colibri_folder", path);
+    colibriState = {...colibriState, folder: saved.folder, installed: true, suggested: null, problem: null};
+    renderColibriState(); window.app?.refreshModels?.()?.catch?.(() => {});
+  }
   el("colibri-browse").addEventListener("click", async () => {
-    try { const chosen = await call("choose_folder"); if (!chosen.cancelled) { await call("set_colibri_folder", chosen.path); el("colibri-folder").value = chosen.path; } }
+    try { const chosen = await call("choose_folder"); if (!chosen.cancelled) await useColibriFolder(chosen.path); }
+    catch (failure) { el("colibri-output").textContent = failure.message; }
+  });
+  el("colibri-use-suggested").addEventListener("click", async () => {
+    try { await useColibriFolder(colibriState?.suggested); }
     catch (failure) { el("colibri-output").textContent = failure.message; }
   });
   el("colibri-catalog").addEventListener("click", () => start("colibri_catalog", [], "colibri_catalog"));

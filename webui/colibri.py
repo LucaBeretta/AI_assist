@@ -26,14 +26,28 @@ class ColibriService:
         self._explicit_url = bool(os.environ.get("COLIBRI_URL")) or self.url != DEFAULT_URL
         self._key = os.environ.get("COLI_API_KEY", "")
         self._folder = None
+        self._suggested = False
         self._lock = threading.Lock()
 
+    def _saved(self):
+        saved = launcher.load_settings(self.directory / "colibri.settings").get("directory")
+        return saved if isinstance(saved, str) else None
+
     def folder(self):
+        """The folder the person chose (or $COLIBRI_DIR): the only place coli is run from."""
         with self._lock:
             if self._folder is None:
-                saved = launcher.load_settings(self.directory / "colibri.settings").get("directory")
-                self._folder = launcher.find_directory(saved if isinstance(saved, str) else None)
+                self._folder = launcher.find_directory(self._saved())
             return self._folder
+
+    def _unchosen(self):
+        """Why no folder can be used, and a folder to suggest. Nothing is run."""
+        problem = launcher.chosen_problem(self._saved())
+        with self._lock:
+            if self._suggested is False:
+                self._suggested = launcher.suggest_directory()
+            suggested = self._suggested
+        return {"problem": problem} if problem else {"suggested": suggested} if suggested else {}
 
     def _adopt(self, report):
         url = launcher.server_url(report)
@@ -49,6 +63,8 @@ class ColibriService:
         folder = self.folder()
         value = {"installed": folder is not None, "folder": folder, "running": False, "models": [], "host": self.url,
                  "state": "offline", "context_length": None, "tokens_per_second": None}
+        if folder is None:
+            value.update(self._unchosen())
         try:
             report = launcher.status(folder) if folder and launcher.is_local_url(self.url) else {}
             self._adopt(report)

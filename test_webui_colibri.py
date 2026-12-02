@@ -15,6 +15,8 @@ import test_webui_app as fixtures
 from webui.app import Api
 from webui.colibri import ColibriService
 from chat_store import ChatStore
+import colibri_launcher as launcher
+from test_colibri_launcher import plant_coli
 
 
 class ColibriApiTests(unittest.TestCase):
@@ -129,6 +131,64 @@ class ColibriApiTests(unittest.TestCase):
             service = ColibriService(self.store.directory)
             service.prepare(threading.Event(), lambda text: None)
             start.assert_not_called()
+
+
+class ColibriFolderTests(unittest.TestCase):
+    """The models list and status refresh never run a coli the person did not choose."""
+
+    def setUp(self):
+        fixtures.ApiTests.setUp(self)
+        machine = tempfile.TemporaryDirectory()
+        self.addCleanup(machine.cleanup)
+        self.root = Path(machine.name)
+        self.home = self.root / "home"
+        self.marker = self.root / "ran.log"
+        environment = patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home),
+                                              "COLIBRI_URL": "http://127.0.0.1:9/v1", "COLI_API_KEY": ""})
+        environment.start()
+        self.addCleanup(environment.stop)
+        os.environ.pop("COLIBRI_DIR", None)
+        here = patch.object(launcher, "__file__", str(self.root / "apps" / "AI_assist" / "colibri_launcher.py"))
+        here.start()
+        self.addCleanup(here.stop)
+        self.downloaded = plant_coli(self.home / "Downloads" / "colibri-x", self.marker)
+        for base in (self.root / "apps", self.home, self.home / "Desktop", self.home / "Documents", self.home / "Projects"):
+            plant_coli(base / "colibri-main", self.marker)
+        self.api._colibri = ColibriService(self.store.directory)
+
+    def ran(self):
+        return self.marker.read_text(encoding="utf-8").splitlines() if self.marker.exists() else []
+
+    def test_found_folders_are_only_suggested(self):
+        for _ in range(2):
+            state = self.api.state()["colibri"]
+            self.assertFalse(state["installed"])
+            self.assertIsNone(state["folder"])
+            self.assertEqual(state["suggested"], str((self.home / "colibri-main").resolve()))
+            self.assertTrue(self.api.status_snapshot())
+            self.api._colibri.availability()
+        self.assertEqual(self.ran(), [])
+        # Choosing a folder (Browse, or "Use this folder") is what lets it run.
+        self.assertTrue(self.api.set_colibri_folder(str(self.downloaded))["ok"])
+        state = self.api.state()["colibri"]
+        self.assertEqual(state["folder"], str(self.downloaded.resolve()))
+        self.assertNotIn("suggested", state)
+        self.assertEqual(self.ran(), ["status --json"])
+        # The choice is remembered for the next start.
+        self.assertEqual(ColibriService(self.store.directory).folder(), str(self.downloaded.resolve()))
+
+    @unittest.skipIf(os.name == "nt", "Windows has no group/other write bits")
+    def test_a_chosen_folder_others_can_change_is_explained_not_run(self):
+        self.assertTrue(self.api.set_colibri_folder(str(self.downloaded))["ok"])
+        coli = self.downloaded / "c" / "coli"
+        coli.chmod(coli.stat().st_mode | 0o002)
+        service = ColibriService(self.store.directory)
+        state = service.availability()
+        self.assertIsNone(state["folder"])
+        self.assertIn("Other people on this computer can change", state["problem"])
+        self.assertNotIn("suggested", state)
+        self.assertFalse(self.api.set_colibri_folder(str(self.downloaded))["ok"])
+        self.assertEqual(self.ran(), [])
 
 
 class ColibriSocketTests(unittest.TestCase):
