@@ -223,7 +223,7 @@ window.devui = (() => {
                    yes);
     card.append(actions);
     append(card);
-    if (window.Notification?.permission === "granted" && document.hidden) new Notification(t("AI Assist needs your review"), {body: visible(action.path || action.command || action.description || "")});
+    if (window.Notification?.permission === "granted" && document.hidden) new window.Notification(t("AI Assist needs your review"), {body: t("Open Developer to see what it wants to do.")});
   }
 
   function commandResult(text) {

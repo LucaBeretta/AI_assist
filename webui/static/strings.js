@@ -114,6 +114,7 @@ window.i18n = (() => {
   "**Error:** ": "**Errore:** ",
   "A project groups chats that share instructions, a folder and a setup (model and context). New chats in the project start with that setup.": "Un progetto raccoglie chat con istruzioni, cartella e impostazioni comuni. Le nuove chat ereditano modello e contesto del progetto.",
   "AI Assist needs your review": "AI Assist attende la tua revisione",
+  "Open Developer to see what it wants to do.": "Apri Developer per vedere cosa vuole fare.",
   "What could I do better?": "Cosa potrei migliorare?",
   "Remember this as a preference": "Ricorda come preferenza",
   "Feedback stays on this computer. Only checked preferences enter shared memory.": "Il feedback resta su questo computer. Solo le preferenze approvate entrano nella memoria condivisa.",
