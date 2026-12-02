@@ -30,6 +30,7 @@ import developer_tools
 from task_checkpoints import CheckpointStore
 from project_store import ProjectStore, inherited_environment
 from webui import settings
+from webui import qt_permissions
 from webui.desktop import Desktop, window_rectangle
 from webui.preview import HtmlPreview
 from webui.memories import Memories, revision as memory_revision
@@ -1428,6 +1429,7 @@ def main():
         print(f"The web UI needs pywebview and its dependencies ({error}). Run: python -m pip install -r requirements.txt",
               file=sys.stderr)
         return 1
+    qt_permissions.install(webview)  # Linux Qt windows: no camera or microphone without asking.
     bridge = None
     api = None
     instance = None
