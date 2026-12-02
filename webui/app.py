@@ -1429,7 +1429,7 @@ def main():
         print(f"The web UI needs pywebview and its dependencies ({error}). Run: python -m pip install -r requirements.txt",
               file=sys.stderr)
         return 1
-    qt_permissions.install(webview)  # Linux Qt windows: no camera or microphone without asking.
+    qt_permissions.install(webview)  # Qt windows: no camera or microphone without asking.
     bridge = None
     api = None
     instance = None

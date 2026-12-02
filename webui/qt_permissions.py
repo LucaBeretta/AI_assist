@@ -1,6 +1,6 @@
 """Refuse camera, microphone and other browser permissions in pywebview's Qt windows.
 
-On Linux pywebview may use Qt WebEngine. Its Qt backend adds Chromium's
+pywebview uses Qt WebEngine on Linux, and can fall back to it elsewhere. Its Qt backend adds Chromium's
 ``--use-fake-ui-for-media-stream`` flag, which grants the camera and microphone to
 every page without asking, and its permission handler grants them too. AI Assist's
 pages never use browser media: the quiet-time microphone check is native Windows code
@@ -8,8 +8,8 @@ pages never use browser media: the quiet-time microphone check is native Windows
 
 ``install(webview)`` wraps pywebview's backend choice; once the Qt backend is loaded
 (before its first window), the flag is filtered out and the handler replaced. It does
-nothing on Windows and macOS or when another backend is chosen, and never stops the
-app from starting: if pywebview has changed shape, it logs once and carries on.
+nothing when another backend is chosen (normally on Windows and macOS), and never stops
+the app from starting: if pywebview has changed shape, it logs once and carries on.
 """
 
 import logging
@@ -30,12 +30,6 @@ def _warn_once(message, exc_info=True):
     if not _warned:
         _warned = True
         log.warning(message, exc_info=exc_info)
-
-
-def applies(platform=None):
-    """Linux (and OpenBSD) are the systems where pywebview chooses Qt."""
-    platform = sys.platform if platform is None else platform
-    return platform.startswith(("linux", "openbsd"))
 
 
 def strip_flag(value):
@@ -122,10 +116,11 @@ def _is_qt_backend(module):
     return getattr(module, "__name__", "") == "webview.platforms.qt"
 
 
-def install(webview, platform=None):
-    """Wrap ``webview.initialize`` so the Qt backend is patched as soon as it is chosen."""
-    if not applies(platform):
-        return False
+def install(webview):
+    """Wrap ``webview.initialize`` so the Qt backend is patched as soon as it is chosen.
+
+    This is keyed on the backend, not the system: pywebview can fall back to Qt on
+    macOS or be told to use it on Windows, and any other backend is left alone."""
     try:
         loaded = sys.modules.get("webview.platforms.qt")
         if loaded is not None:

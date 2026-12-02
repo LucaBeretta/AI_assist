@@ -81,7 +81,7 @@ class QtPermissionTests(unittest.TestCase):
     def install_qt(self):
         backend = fake_qt_backend()
         webview = fake_webview(backend)
-        self.assertTrue(qt_permissions.install(webview, platform="linux"))
+        self.assertTrue(qt_permissions.install(webview))
         self.assertIs(webview.initialize("qt"), backend)
         return backend
 
@@ -127,9 +127,9 @@ class QtPermissionTests(unittest.TestCase):
     def test_installing_twice_patches_once(self):
         backend = fake_qt_backend()
         webview = fake_webview(backend)
-        qt_permissions.install(webview, platform="linux")
+        qt_permissions.install(webview)
         wrapped = webview.initialize
-        qt_permissions.install(webview, platform="linux")
+        qt_permissions.install(webview)
         self.assertIs(webview.initialize, wrapped)
         webview.initialize()
         init = backend.BrowserView.WebPage.__init__
@@ -140,28 +140,32 @@ class QtPermissionTests(unittest.TestCase):
     def test_already_loaded_qt_backend_is_patched(self):
         backend = fake_qt_backend()
         sys.modules["webview.platforms.qt"] = backend
-        qt_permissions.install(types.SimpleNamespace(initialize=Mock()), platform="linux")
+        qt_permissions.install(types.SimpleNamespace(initialize=Mock()))
         page = backend.BrowserView.WebPage()
         page.onFeaturePermissionRequested("url", "MediaVideoCapture")
         self.assertEqual(page.answers, [("url", "MediaVideoCapture", "denied-enum")])
 
-    def test_windows_and_macos_are_untouched(self):
-        for platform in ("win32", "darwin"):
-            backend = fake_qt_backend()
-            webview = fake_webview(backend)
-            original = webview.initialize
-            self.assertFalse(qt_permissions.install(webview, platform=platform))
-            self.assertIs(webview.initialize, original)
-            webview.initialize()
-            page = backend.BrowserView.WebPage()
-            page.onFeaturePermissionRequested("url", "MediaAudioCapture")
-            self.assertEqual(page.answers, [("url", "MediaAudioCapture", GRANTED)])
+    def test_windows_and_macos_backends_are_untouched(self):
+        for name in ("webview.platforms.winforms", "webview.platforms.cocoa"):
+            other = types.ModuleType(name)
+            webview = fake_webview(other)
+            self.assertTrue(qt_permissions.install(webview))
+            self.assertIs(webview.initialize(), other)
         self.assertIn(FLAG, os.environ[qt_permissions.FLAGS_VARIABLE])
+        self.assertIn(FLAG, sys.argv)
+
+    def test_qt_fallback_on_macos_is_patched_too(self):
+        with patch.object(sys, "platform", "darwin"):
+            backend = self.install_qt()
+        page = backend.BrowserView.WebPage()
+        page.onFeaturePermissionRequested("url", "MediaAudioCapture")
+        self.assertEqual(page.answers, [("url", "MediaAudioCapture", "denied-enum")])
+        self.assertNotIn(FLAG, os.environ[qt_permissions.FLAGS_VARIABLE])
 
     def test_other_linux_backend_is_untouched(self):
         gtk = types.ModuleType("webview.platforms.gtk")
         webview = fake_webview(gtk)
-        qt_permissions.install(webview, platform="linux")
+        qt_permissions.install(webview)
         self.assertIs(webview.initialize(), gtk)
         self.assertIn(FLAG, os.environ[qt_permissions.FLAGS_VARIABLE])
         self.assertIn(FLAG, sys.argv)
@@ -170,19 +174,13 @@ class QtPermissionTests(unittest.TestCase):
         broken = types.ModuleType("webview.platforms.qt")
         webview = fake_webview(broken)
         with self.assertLogs("webui.qt_permissions", "WARNING") as logs:
-            qt_permissions.install(webview, platform="linux")
+            qt_permissions.install(webview)
             self.assertIs(webview.initialize(), broken)
             self.assertFalse(qt_permissions.patch_qt_backend(broken))
         self.assertEqual(len(logs.records), 1)
         qt_permissions._warned = False
         with self.assertLogs("webui.qt_permissions", "WARNING"):
-            self.assertFalse(qt_permissions.install(types.SimpleNamespace(), platform="linux"))
-
-    def test_platform_detection(self):
-        self.assertTrue(qt_permissions.applies("linux"))
-        self.assertTrue(qt_permissions.applies("openbsd7"))
-        self.assertFalse(qt_permissions.applies("win32"))
-        self.assertFalse(qt_permissions.applies("darwin"))
+            self.assertFalse(qt_permissions.install(types.SimpleNamespace()))
 
 
 class LaunchHookTests(unittest.TestCase):
@@ -236,7 +234,10 @@ navigator.mediaDevices.getUserMedia({audio: true, video: true})
 @unittest.skipUnless(importlib.util.find_spec("PyQt6") and importlib.util.find_spec("PyQt6.QtWebEngineCore"),
                      "PyQt6 WebEngine is not installed")
 class RealQtWindowTests(unittest.TestCase):
-    """An offscreen Qt window: a page asking for fake camera and microphone devices is refused."""
+    """An offscreen Qt window: a page asking for fake camera and microphone devices is refused.
+
+    On Qt 6.8 and later this checks the newer ``permissionRequested`` path; the older
+    ``onFeaturePermissionRequested`` handler is covered by the unit tests with fakes."""
 
     def test_page_media_request_is_refused(self):
         with tempfile.TemporaryDirectory() as folder:
