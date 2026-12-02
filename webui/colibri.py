@@ -26,7 +26,6 @@ class ColibriService:
         self._explicit_url = bool(os.environ.get("COLIBRI_URL")) or self.url != DEFAULT_URL
         self._key = os.environ.get("COLI_API_KEY", "")
         self._folder = None
-        self._suggested = False
         self._lock = threading.Lock()
 
     def _saved(self):
@@ -43,10 +42,9 @@ class ColibriService:
     def _unchosen(self):
         """Why no folder can be used, and a folder to suggest. Nothing is run."""
         problem = launcher.chosen_problem(self._saved())
-        with self._lock:
-            if self._suggested is False:
-                self._suggested = launcher.suggest_directory()
-            suggested = self._suggested
+        # Looked up again each time (a few globs), so a folder added or moved while
+        # the app is open is suggested, or no longer suggested, on the next refresh.
+        suggested = None if problem else launcher.suggest_directory()
         return {"problem": problem} if problem else {"suggested": suggested} if suggested else {}
 
     def _adopt(self, report):

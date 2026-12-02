@@ -64,12 +64,26 @@ def _private_group(gid):
     return gid == user.pw_gid and group.gr_name == user.pw_name and set(group.gr_mem) <= {user.pw_name}
 
 
+def _has_acl(path):
+    """True when ``path`` carries a Linux access ACL. With one, the group bits of
+    the mode are the ACL mask, which also covers other named users and groups."""
+    listxattr = getattr(os, "listxattr", None)
+    if listxattr is None:
+        return False
+    try:
+        return "system.posix_acl_access" in listxattr(path)
+    except OSError:
+        return False
+
+
 def directory_problem(directory):
     """Why AI Assist will not run ``coli`` from ``directory``, in plain words, or None.
 
     On macOS and Linux the folder, the folder holding ``coli`` and ``coli`` itself
     must belong to this user (or the system) and must not be writable by other
-    people, because AI Assist runs that program with the person's own rights."""
+    people, because AI Assist runs that program with the person's own rights.
+    Only those paths are checked, not every file inside the folder, and on macOS
+    ACLs (``chmod +a``) do not show in the permission bits, so they are not seen."""
     launcher = coli_path(directory)
     if launcher is None:
         return f"{directory} does not look like a colibri folder: c/coli is missing."
@@ -89,7 +103,8 @@ def directory_problem(directory):
         if info.st_uid not in (os.getuid(), 0):
             return (f"{path} belongs to another user account, so AI Assist will not run colibri from it. "
                     "Choose a colibri folder that is yours.")
-        if info.st_mode & stat.S_IWOTH or (info.st_mode & stat.S_IWGRP and not _private_group(info.st_gid)):
+        group_write = info.st_mode & stat.S_IWGRP and (_has_acl(path) or not _private_group(info.st_gid))
+        if info.st_mode & stat.S_IWOTH or group_write:
             return (f"Other people on this computer can change {path}, so AI Assist will not run colibri from it. "
                     "Remove their write access (chmod go-w) or choose another folder.")
     return None
@@ -142,12 +157,13 @@ def chosen_problem(saved=None):
 def suggest_directory():
     """A colibri folder in a usual place, only to suggest it: nothing in it is run.
 
-    The person still chooses it (save_directory) before AI Assist runs its coli."""
+    The person still chooses it (save_directory) before AI Assist runs its coli.
+    A folder that save_directory would refuse is not suggested."""
     home = Path.home()
     for base in (home, home / "Documents", home / "Desktop", home / "Projects"):
         # A clone is "colibri"; GitHub's Download ZIP extracts "colibri-main".
         for match in sorted(glob.glob(str(base / "colibri*"))):
-            if coli_path(match) is not None:
+            if coli_path(match) is not None and directory_problem(match) is None:
                 return str(Path(match).resolve())
     return None
 

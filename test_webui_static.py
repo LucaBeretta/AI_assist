@@ -1031,7 +1031,11 @@ class StaticTests(unittest.TestCase):
         assert.match(el('colibri-folder-note').textContent, /^Altre persone su questo computer possono modificare \/srv\/colibri/);
         assert.equal(el('colibri-use-suggested').hidden, true);
         window.parityui.onState({hybrid, colibri:{installed:false, folder:null, models:[], suggested:'/home/me/colibri'}});
-        assert.match(el('colibri-folder-note').textContent, /^Trovato colibri in \/home\/me\/colibri\. Parte solo/);
+        assert.match(el('colibri-folder-note').textContent, /^Trovato colibri in \/home\/me\/colibri\. Si avvia solo dopo che scegli questa cartella\.$/);
+        window.parityui.onState({hybrid, colibri:{installed:false, folder:null, models:[], problem:'Could not check /srv/colibri/c: Permission denied.'}});
+        assert.equal(el('colibri-folder-note').textContent, 'Impossibile controllare /srv/colibri/c: Permission denied.');
+        window.parityui.onState({hybrid, colibri:{installed:false, folder:null, models:[], problem:'/srv/colibri does not look like a colibri folder: c/coli is missing.'}});
+        assert.equal(el('colibri-folder-note').textContent, '/srv/colibri non sembra una cartella colibri: manca c/coli.');
         ''')
 
     @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")

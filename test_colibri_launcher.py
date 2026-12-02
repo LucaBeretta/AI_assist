@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import stat
+import struct
 import tempfile
 import textwrap
 import threading
@@ -399,6 +400,39 @@ class ChosenFolderOnlyTests(unittest.TestCase):
         with patch("colibri_launcher._private_group", return_value=True):
             self.assertEqual(colibri_client.find_directory(chosen), chosen)
         self.assertEqual(self.ran(), [])
+
+    @unittest.skipUnless(hasattr(os, "setxattr"), "Linux access ACLs only")
+    def test_a_private_group_write_with_an_acl_is_refused(self):
+        """With an ACL the group bits are the ACL mask, which also covers other named users."""
+        folder = self.planted[2]
+        chosen = colibri_client.save_directory(folder)
+        for path in (folder / "c", folder / "c" / "coli"):
+            mode = path.stat().st_mode
+            # user::rwx, user:65534:rwx, group::r-x, mask::rwx, other::r-x, written as the kernel stores it.
+            entries = ((0x01, 7, 0xFFFFFFFF), (0x02, 7, 65534), (0x04, 5, 0xFFFFFFFF), (0x10, 7, 0xFFFFFFFF), (0x20, 5, 0xFFFFFFFF))
+            try:
+                os.setxattr(path, "system.posix_acl_access",
+                            struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *entry) for entry in entries))
+            except OSError as error:
+                self.skipTest(f"this file system has no ACLs: {error}")
+            try:
+                self.assertTrue(path.stat().st_mode & stat.S_IWGRP)
+                with patch("colibri_launcher._private_group", return_value=True):
+                    with self.assertRaisesRegex(colibri_client.ColibriError, "Other people on this computer can change"):
+                        colibri_client.save_directory(folder)
+                    self.assertIsNone(colibri_client.find_directory(chosen))
+            finally:
+                os.removexattr(path, "system.posix_acl_access")
+                path.chmod(mode)
+        self.assertEqual(colibri_client.find_directory(chosen), chosen)
+        self.assertEqual(self.ran(), [])
+
+    @unittest.skipIf(os.name == "nt", "Windows has no group/other write bits")
+    def test_a_folder_that_would_be_refused_is_not_suggested(self):
+        found = plant_coli(self.home / "colibri", self.marker)
+        self.assertEqual(colibri_client.suggest_directory(), str(found.resolve()))
+        (found / "c").chmod((found / "c").stat().st_mode | stat.S_IWOTH)
+        self.assertIsNone(colibri_client.suggest_directory())
 
     @unittest.skipIf(os.name == "nt", "Windows has no POSIX owners")
     def test_folders_of_another_user_are_refused(self):

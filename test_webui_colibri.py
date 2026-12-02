@@ -177,6 +177,13 @@ class ColibriFolderTests(unittest.TestCase):
         # The choice is remembered for the next start.
         self.assertEqual(ColibriService(self.store.directory).folder(), str(self.downloaded.resolve()))
 
+    def test_the_suggestion_follows_folders_moved_while_the_app_is_open(self):
+        service = self.api._colibri
+        self.assertEqual(service.availability()["suggested"], str((self.home / "colibri-main").resolve()))
+        (self.home / "colibri-main" / "c" / "coli").unlink()
+        self.assertEqual(service.availability()["suggested"], str((self.home / "Documents" / "colibri-main").resolve()))
+        self.assertEqual(self.ran(), [])
+
     @unittest.skipIf(os.name == "nt", "Windows has no group/other write bits")
     def test_a_chosen_folder_others_can_change_is_explained_not_run(self):
         self.assertTrue(self.api.set_colibri_folder(str(self.downloaded))["ok"])
