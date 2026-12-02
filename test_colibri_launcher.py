@@ -9,6 +9,8 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import stat
+import struct
 import tempfile
 import textwrap
 import threading
@@ -317,6 +319,135 @@ class LauncherTests(unittest.TestCase):
         (self.colibri / "c" / "coli").write_text("import sys\nprint('boom', file=sys.stderr)\nsys.exit(3)\n")
         with self.assertRaisesRegex(colibri_client.ColibriError, "exit 3.*boom"):
             colibri_client.status(self.colibri)
+
+
+MARKER_COLI = 'import sys\nopen({marker!r}, "a").write(" ".join(sys.argv[1:]) + "\\n")\n'
+
+
+def plant_coli(folder, marker, nested=True):
+    """A colibri-looking folder whose coli only records that it was run."""
+    launcher = folder / "c" / "coli" if nested else folder / "coli"
+    launcher.parent.mkdir(parents=True, exist_ok=True)
+    launcher.write_text(MARKER_COLI.format(marker=str(marker)), encoding="utf-8")
+    return folder
+
+
+class ChosenFolderOnlyTests(unittest.TestCase):
+    """coli runs only from $COLIBRI_DIR or a folder the person chose, never one found by searching."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.home, self.app = self.root / "home", self.root / "apps" / "AI_assist"
+        self.app.mkdir(parents=True)
+        self.marker = self.root / "ran.log"
+        environment = patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home)})
+        environment.start()
+        self.addCleanup(environment.stop)
+        os.environ.pop("COLIBRI_DIR", None)
+        # A folder next to the app, and the usual places in the home folder.
+        here = patch.object(colibri_client, "__file__", str(self.app / "colibri_launcher.py"))
+        here.start()
+        self.addCleanup(here.stop)
+        self.planted = [plant_coli(self.root / "apps" / "colibri", self.marker),
+                        plant_coli(self.home / "Downloads" / "colibri-x", self.marker, nested=False),
+                        plant_coli(self.home / "Downloads" / "colibri-main" / "colibri-main", self.marker)]
+
+    def ran(self):
+        return self.marker.read_text(encoding="utf-8").splitlines() if self.marker.exists() else []
+
+    def test_found_folders_are_never_run(self):
+        self.assertIsNone(colibri_client.find_directory())
+        self.assertIsNone(colibri_client.find_directory(None))
+        self.assertIsNone(colibri_client.chosen_problem())
+        # Downloads and the app's own folder are not even suggested.
+        self.assertIsNone(colibri_client.suggest_directory())
+        for base in ("Desktop", "Documents", "Projects", "."):
+            plant_coli(self.home / base / "colibri-main", self.marker)
+        self.assertIsNone(colibri_client.find_directory())
+        self.assertEqual(colibri_client.suggest_directory(), str((self.home / "colibri-main").resolve()))
+        self.assertEqual(self.ran(), [])
+
+    def test_a_chosen_folder_or_colibri_dir_still_runs(self):
+        chosen = colibri_client.save_directory(self.planted[1], self.root / "colibri.settings")
+        self.assertEqual(colibri_client.find_directory(chosen), chosen)
+        colibri_client.run_coli(chosen, ["status", "--json"])
+        self.assertEqual(self.ran(), ["status --json"])
+        with patch.dict(os.environ, {"COLIBRI_DIR": str(self.planted[0])}):
+            self.assertEqual(colibri_client.find_directory(), str(self.planted[0].resolve()))
+
+    @unittest.skipIf(os.name == "nt", "Windows has no group/other write bits")
+    def test_folders_other_people_can_change_are_refused(self):
+        folder = self.planted[2]
+        settings = self.root / "colibri.settings"
+        chosen = colibri_client.save_directory(folder, settings)
+        for path, bits in ((folder, stat.S_IWOTH), (folder / "c", stat.S_IWGRP), (folder / "c" / "coli", stat.S_IWGRP)):
+            mode = path.stat().st_mode
+            path.chmod(mode | bits)
+            try:
+                with patch("colibri_launcher._private_group", return_value=False):
+                    with self.assertRaisesRegex(colibri_client.ColibriError, "Other people on this computer can change"):
+                        colibri_client.save_directory(folder, settings)
+                    self.assertIsNone(colibri_client.find_directory(chosen))
+                    self.assertIn(str(path.resolve()), colibri_client.chosen_problem(chosen))
+                    with self.assertRaisesRegex(colibri_client.ColibriError, "chmod go-w"):
+                        colibri_client.run_coli(chosen, ["status", "--json"])
+            finally:
+                path.chmod(mode)
+        # A group that is only this user's own (Linux user private groups) is fine.
+        (folder / "c").chmod((folder / "c").stat().st_mode | stat.S_IWGRP)
+        with patch("colibri_launcher._private_group", return_value=True):
+            self.assertEqual(colibri_client.find_directory(chosen), chosen)
+        self.assertEqual(self.ran(), [])
+
+    @unittest.skipUnless(hasattr(os, "setxattr"), "Linux access ACLs only")
+    def test_a_private_group_write_with_an_acl_is_refused(self):
+        """With an ACL the group bits are the ACL mask, which also covers other named users."""
+        folder = self.planted[2]
+        chosen = colibri_client.save_directory(folder)
+        for path in (folder / "c", folder / "c" / "coli"):
+            mode = path.stat().st_mode
+            # user::rwx, user:65534:rwx, group::r-x, mask::rwx, other::r-x, written as the kernel stores it.
+            entries = ((0x01, 7, 0xFFFFFFFF), (0x02, 7, 65534), (0x04, 5, 0xFFFFFFFF), (0x10, 7, 0xFFFFFFFF), (0x20, 5, 0xFFFFFFFF))
+            try:
+                os.setxattr(path, "system.posix_acl_access",
+                            struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *entry) for entry in entries))
+            except OSError as error:
+                self.skipTest(f"this file system has no ACLs: {error}")
+            try:
+                self.assertTrue(path.stat().st_mode & stat.S_IWGRP)
+                with patch("colibri_launcher._private_group", return_value=True):
+                    with self.assertRaisesRegex(colibri_client.ColibriError, "Other people on this computer can change"):
+                        colibri_client.save_directory(folder)
+                    self.assertIsNone(colibri_client.find_directory(chosen))
+            finally:
+                os.removexattr(path, "system.posix_acl_access")
+                path.chmod(mode)
+        self.assertEqual(colibri_client.find_directory(chosen), chosen)
+        self.assertEqual(self.ran(), [])
+
+    @unittest.skipIf(os.name == "nt", "Windows has no group/other write bits")
+    def test_a_folder_that_would_be_refused_is_not_suggested(self):
+        found = plant_coli(self.home / "colibri", self.marker)
+        self.assertEqual(colibri_client.suggest_directory(), str(found.resolve()))
+        (found / "c").chmod((found / "c").stat().st_mode | stat.S_IWOTH)
+        self.assertIsNone(colibri_client.suggest_directory())
+
+    @unittest.skipIf(os.name == "nt", "Windows has no POSIX owners")
+    def test_folders_of_another_user_are_refused(self):
+        folder = self.planted[1]
+        coli = folder / "coli"
+        if os.getuid() == 0:
+            os.chown(coli, 4242, -1)
+            owner = patch("os.getuid", return_value=0)
+        else:
+            owner = patch("os.getuid", return_value=os.getuid() + 1)
+        with owner:
+            with self.assertRaisesRegex(colibri_client.ColibriError, "belongs to another user account"):
+                colibri_client.save_directory(folder)
+            self.assertIsNone(colibri_client.find_directory(str(folder)))
+        self.assertEqual(self.ran(), [])
 
 
 class OutputTests(unittest.TestCase):

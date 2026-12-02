@@ -158,7 +158,7 @@ Install Vercel CLI separately (`npm install -g vercel`) and sign in with `vercel
 
 ### Colibri backend
 
-Install Colibri separately using its setup instructions. In **Models → Colibri engine**, Browse for its folder, load the model catalog, install a supported model, set the context, or start/stop its server. These actions reuse Colibri's own launcher. Folder discovery also checks `COLIBRI_DIR` and common local installation locations. Colibri serves one model at a time.
+Install Colibri separately using its setup instructions. In **Models → Colibri engine**, Browse for its folder, load the model catalog, install a supported model, set the context, or start/stop its server. These actions reuse Colibri's own launcher. AI Assist runs Colibri's launcher only from the folder you chose or from `COLIBRI_DIR`. A Colibri folder in your home, Documents, Desktop or Projects folder is only suggested (**Use this folder**) and runs nothing until you choose it. On macOS and Linux a folder that belongs to another account, or that other people can change, is refused. This checks the folder, its `c` folder and `coli` (and Linux ACLs on them), not every file inside, and not macOS ACLs, so keep the whole Colibri folder yours. Colibri serves one model at a time.
 
 `COLIBRI_URL` overrides the server URL (default `http://127.0.0.1:8000/v1`); `COLI_API_KEY` provides an optional session credential. Existing backend settings remain readable. A remote server can serve chats, but local installation and start/stop controls require a known local folder. The composer groups models by Ollama and Colibri; unavailable choices show a reason.
 

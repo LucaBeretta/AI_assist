@@ -12,6 +12,7 @@ import json
 import math
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import threading
@@ -50,11 +51,71 @@ def coli_path(directory):
     return None
 
 
+def _private_group(gid):
+    """True when ``gid`` is this user's own group (Linux "user private groups",
+    where a umask of 002 makes every new folder group-writable)."""
+    try:
+        import grp
+        import pwd
+        user = pwd.getpwuid(os.getuid())
+        group = grp.getgrgid(gid)
+    except (ImportError, KeyError, OSError):
+        return False
+    return gid == user.pw_gid and group.gr_name == user.pw_name and set(group.gr_mem) <= {user.pw_name}
+
+
+def _has_acl(path):
+    """True when ``path`` carries a Linux access ACL. With one, the group bits of
+    the mode are the ACL mask, which also covers other named users and groups."""
+    listxattr = getattr(os, "listxattr", None)
+    if listxattr is None:
+        return False
+    try:
+        return "system.posix_acl_access" in listxattr(path)
+    except OSError:
+        return False
+
+
+def directory_problem(directory):
+    """Why AI Assist will not run ``coli`` from ``directory``, in plain words, or None.
+
+    On macOS and Linux the folder, the folder holding ``coli`` and ``coli`` itself
+    must belong to this user (or the system) and must not be writable by other
+    people, because AI Assist runs that program with the person's own rights.
+    Only those paths are checked, not every file inside the folder, and on macOS
+    ACLs (``chmod +a``) do not show in the permission bits, so they are not seen."""
+    launcher = coli_path(directory)
+    if launcher is None:
+        return f"{directory} does not look like a colibri folder: c/coli is missing."
+    if os.name == "nt":
+        return None
+    checked = []
+    # A coli that is a link is checked where it really is, too.
+    for path in (Path(directory), launcher.parent, launcher, launcher.resolve().parent):
+        path = path.resolve()
+        if path in checked:
+            continue
+        checked.append(path)
+        try:
+            info = os.stat(path)
+        except OSError as error:
+            return f"Could not check {path}: {error.strerror or error}."
+        if info.st_uid not in (os.getuid(), 0):
+            return (f"{path} belongs to another user account, so AI Assist will not run colibri from it. "
+                    "Choose a colibri folder that is yours.")
+        group_write = info.st_mode & stat.S_IWGRP and (_has_acl(path) or not _private_group(info.st_gid))
+        if info.st_mode & stat.S_IWOTH or group_write:
+            return (f"Other people on this computer can change {path}, so AI Assist will not run colibri from it. "
+                    "Remove their write access (chmod go-w) or choose another folder.")
+    return None
+
+
 def save_directory(directory, settings_path=None):
     """Check a colibri folder the user chose and remember it in ``settings_path``."""
     directory = str(Path(directory).expanduser().resolve())
-    if coli_path(directory) is None:
-        raise ColibriError(f"{directory} does not look like a colibri folder: c/coli is missing.")
+    problem = directory_problem(directory)
+    if problem:
+        raise ColibriError(problem)
     if settings_path is not None:
         data = load_settings(settings_path)
         data["directory"] = directory
@@ -67,24 +128,43 @@ def save_directory(directory, settings_path=None):
     return directory
 
 
-def _candidate_directories(saved=None):
-    home = Path.home()
-    here = Path(__file__).resolve().parent
-    yield os.environ.get("COLIBRI_DIR")
-    yield saved
-    for base in (here.parent, home, home / "Documents", home / "Desktop", home / "Downloads", home / "Projects"):
-        # A clone is "colibri"; GitHub's Download ZIP extracts "colibri-main",
-        # sometimes with a second "colibri-main" inside it.
-        for match in sorted(glob.glob(str(base / "colibri*"))):
-            yield match
-            yield from sorted(glob.glob(str(Path(match) / "colibri*")))
+def _chosen_directories(saved=None):
+    # Only folders the person named: $COLIBRI_DIR, or the one they chose in AI Assist.
+    for directory in (os.environ.get("COLIBRI_DIR"), saved):
+        if isinstance(directory, str) and directory:
+            yield directory
 
 
 def find_directory(saved=None):
-    """The first colibri folder found: $COLIBRI_DIR, the saved choice, then usual places."""
-    for directory in _candidate_directories(saved):
-        if directory and coli_path(directory) is not None:
+    """The colibri folder to run: $COLIBRI_DIR or the saved choice, never one found by searching."""
+    for directory in _chosen_directories(saved):
+        if directory_problem(directory) is None:
             return str(Path(directory).resolve())
+    return None
+
+
+def chosen_problem(saved=None):
+    """Why the colibri folder in $COLIBRI_DIR or the saved choice cannot be used, or None."""
+    for directory in _chosen_directories(saved):
+        problem = directory_problem(directory)
+        if problem is None:
+            return None
+        if coli_path(directory) is not None:
+            return problem
+    return None
+
+
+def suggest_directory():
+    """A colibri folder in a usual place, only to suggest it: nothing in it is run.
+
+    The person still chooses it (save_directory) before AI Assist runs its coli.
+    A folder that save_directory would refuse is not suggested."""
+    home = Path.home()
+    for base in (home, home / "Documents", home / "Desktop", home / "Projects"):
+        # A clone is "colibri"; GitHub's Download ZIP extracts "colibri-main".
+        for match in sorted(glob.glob(str(base / "colibri*"))):
+            if coli_path(match) is not None and directory_problem(match) is None:
+                return str(Path(match).resolve())
     return None
 
 
@@ -95,6 +175,9 @@ def coli_command(directory, *arguments):
     launcher = coli_path(directory)
     if launcher is None:
         raise ColibriError("colibri was not found. Install it, then choose its folder in AI Assist.")
+    problem = directory_problem(directory)
+    if problem:
+        raise ColibriError(problem)
     # coli is a Python script without an extension (coli.cmd on Windows only finds
     # a Python and runs it), so the app's own interpreter runs it everywhere.
     return [sys.executable, str(launcher), *arguments]

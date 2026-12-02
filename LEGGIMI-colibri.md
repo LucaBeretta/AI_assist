@@ -26,7 +26,7 @@ python AIassist.py
 
 ## 2. Colibri gestito da AI Assist
 
-Installa prima Colibri con le sue istruzioni. In **Modelli → Motore Colibri**, scegli la cartella con **Sfoglia**, carica il catalogo e scegli un modello compatibile. L'app usa i comandi del launcher Colibri per installazione, contesto, avvio e arresto. La cartella può essere trovata anche con `COLIBRI_DIR` o nelle posizioni locali comuni.
+Installa prima Colibri con le sue istruzioni. In **Modelli → Motore Colibri**, scegli la cartella con **Sfoglia**, carica il catalogo e scegli un modello compatibile. L'app usa i comandi del launcher Colibri per installazione, contesto, avvio e arresto. L'app avvia il launcher di Colibri solo dalla cartella che hai scelto o da `COLIBRI_DIR`. Una cartella Colibri nella cartella home, Documenti, Scrivania o Progetti viene solo suggerita (**Usa questa cartella**) e non avvia nulla finché non la scegli. Su macOS e Linux una cartella di un altro account, o che altre persone possono modificare, viene rifiutata. Il controllo riguarda la cartella, la sua cartella `c` e `coli` (con le ACL di Linux), non ogni file al suo interno né le ACL di macOS: tieni tutta la cartella Colibri tua.
 
 Colibri usa un modello alla volta. Le operazioni sul server vengono bloccate mentre una chat o una revisione lo usa. Un server remoto si usa già avviato: installazione e avvio/arresto richiedono una cartella locale conosciuta. `COLIBRI_URL` sceglie il server; `COLI_API_KEY` fornisce la chiave facoltativa senza salvarla nelle impostazioni web.
 
