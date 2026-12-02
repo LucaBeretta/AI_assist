@@ -22,6 +22,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -50,6 +51,43 @@ log = logging.getLogger(__name__)
 
 def _file_limit():
     return getattr(_run, "file_limit", _MAX_FILE_BYTES)
+
+
+# Unicode's Default_Ignorable_Code_Point ranges, which display as nothing. Some are letters or
+# combining marks, not format characters: a Hangul filler (U+3164) or a variation selector
+# (U+FE00) is valid inside a Python name, so `target\ufe00 = ...` would look like `target = ...`.
+_IGNORABLE_RANGES = ((0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x115F, 0x1160),
+                     (0x17B4, 0x17B5), (0x180B, 0x180F), (0x200B, 0x200F), (0x202A, 0x202E),
+                     (0x2060, 0x206F), (0x3164, 0x3164), (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF),
+                     (0xFFA0, 0xFFA0), (0xFFF0, 0xFFF8), (0x1BCA0, 0x1BCA3), (0x1D173, 0x1D17A),
+                     (0xE0000, 0xE0FFF))
+
+
+def _is_hidden(char):
+    if char in "\t\n":
+        return False
+    if unicodedata.category(char) in ("Cc", "Cf", "Cs", "Cn", "Zl", "Zp"):
+        return True
+    point = ord(char)
+    return any(low <= point <= high for low, high in _IGNORABLE_RANGES)
+
+
+def _hidden_characters(text):
+    """Code points that can hide or reorder what an approval card shows: control and format
+    characters (bidi overrides, zero-width marks, byte-order marks), line and paragraph
+    separators, lone surrogates, unassigned code points and other default-ignorable characters
+    such as variation selectors and Hangul fillers. Tab and newline are ordinary text."""
+    return sorted({f"U+{ord(char):04X}" for char in text if _is_hidden(char)})
+
+
+def _refuse_hidden_characters(text, what):
+    """The person approves exactly what they read: refuse text whose display could differ from what runs."""
+    found = _hidden_characters(text)
+    if found:
+        listed = ", ".join(found[:8]) + (" and others" if len(found) > 8 else "")
+        raise ValueError(f"{what} contains invisible or direction-changing characters ({listed}), so the person "
+                         "could not review it as it would run. No action was taken. Send it again as plain text "
+                         "without them; use escapes such as \\u202e inside strings if one is really needed.")
 
 
 def estimate_tokens(size):
@@ -421,6 +459,11 @@ def _read_file(project, arguments, on_event):
 
 def _write_file(project, arguments, approve_action, cancel_event, on_event, destination_selected=False, expected_old=None):
     target, path = _safe_target(project, arguments.get("path"))
+    # The model's file name is shown on its own: refuse names that could look like another file.
+    # Contents may legitimately hold such characters (a byte-order mark, emoji joiners),
+    # so the approval card shows them as visible markers instead of refusing.
+    if not destination_selected:
+        _refuse_hidden_characters(path, "The file path")
     content = arguments.get("content")
     if not isinstance(content, str):
         raise ValueError("write_file requires complete text content.")
@@ -548,6 +591,7 @@ def _run_command(project, arguments, approve_action, cancel_event, on_event=None
     command = arguments.get("command")
     if not isinstance(command, str) or not command.strip() or len(command) > 12000 or "\x00" in command:
         raise ValueError("run_command requires a nonempty shell command of at most 12,000 characters.")
+    _refuse_hidden_characters(command, "The command")
     timeout = arguments.get("timeout_seconds", 60)
     if isinstance(timeout, bool) or not isinstance(timeout, int) or not 1 <= timeout <= 120:
         raise ValueError("Command timeout must be between 1 and 120 seconds.")
@@ -633,6 +677,7 @@ def _blender_run(arguments, approve_action, cancel_event):
     if (not isinstance(code, str) or not code.strip() or len(code) > blender_bridge.MAX_CODE_CHARS
             or "\x00" in code):
         raise ValueError(f"blender_run needs between 1 and {blender_bridge.MAX_CODE_CHARS:,} characters of Python.")
+    _refuse_hidden_characters(code, "The Blender code")
     description = arguments.get("description") or "Run this Python in the open Blender."
     if not isinstance(description, str):
         raise ValueError("The Blender code description must be text.")

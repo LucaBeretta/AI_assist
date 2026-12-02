@@ -72,6 +72,32 @@ window.devui = (() => {
     return item;
   }
 
+  // Control, format, separator, unassigned and other default-ignorable characters (variation
+  // selectors, Hangul fillers) can hide or reorder text on an approval card: show each one as a
+  // visible marker such as ⟦U+202E⟧. Tab and newline stay as they are.
+  const HIDDEN = /(?![\t\n])[\p{Cc}\p{Cf}\p{Cs}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
+  function visible(text) {
+    return String(text ?? "").replace(HIDDEN, char => "⟦U+" + char.codePointAt(0).toString(16).toUpperCase().padStart(4, "0") + "⟧");
+  }
+
+  function sizeNote(text) {
+    const lines = text.split("\n").length;
+    if (text.length <= 120 && lines <= 3) return "";
+    return lines === 1 ? t("{v0} characters on one line", {v0: text.length})
+                       : t("{v0} characters, {v1} lines", {v0: text.length, v1: lines});
+  }
+
+  // The whole text, wrapped and scrollable: nothing of what will run is clipped.
+  function fullText(text) {
+    const box = node("pre", "approval-text", visible(text));
+    box.tabIndex = 0;
+    return box;
+  }
+
+  function modelSays(description) {
+    return node("p", "dev-hint pad", t("The model says:") + " " + visible(description));
+  }
+
   // ---------- diff ----------
   function diffBlock(diff) {
     const pre = node("pre", "diff");
@@ -81,7 +107,7 @@ window.devui = (() => {
       const kind = line.startsWith("@@") ? "hunk" : line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : "ctx";
       if (kind === "add") added++;
       if (kind === "del") removed++;
-      pre.append(node("span", "diff-line " + kind, line || " "));
+      pre.append(node("span", "diff-line " + kind, visible(line.replace(/\r$/, "")) || " "));
     }
     return {pre, added, removed};
   }
@@ -124,7 +150,7 @@ window.devui = (() => {
     let blocks = [];
     if (action.kind === "write_file") {
       const {pre, added, removed} = diffBlock(action.diff);
-      head.append(node("span", "mono strong", action.path), node("span", "grow"),
+      head.append(node("span", "mono strong", visible(action.path)), node("span", "grow"),
                   node("span", "dev-hint", action.exists ? "edit" : "new file"),
                   node("span", "diff-count add", "+" + added), node("span", "diff-count del", "−" + removed));
       card.append(head);
@@ -136,7 +162,7 @@ window.devui = (() => {
           box.type = "checkbox";
           box.checked = true;
           box.addEventListener("change", updateApplyLabel);
-          bar.append(box, node("span", "", t("Block {v0}", {v0: (index + 1)})), node("span", "mono dev-hint", hunk.header));
+          bar.append(box, node("span", "", t("Block {v0}", {v0: (index + 1)})), node("span", "mono dev-hint", visible(hunk.header)));
           const {pre: lines} = diffBlock(hunk.header + "\n" + hunk.lines.join(""));
           lines.firstChild?.remove?.();
           card.append(bar, lines);
@@ -146,21 +172,24 @@ window.devui = (() => {
         card.append(pre);
       }
       if (action.destination && !action.destination.replaceAll("\\", "/").includes("/" + action.path.replaceAll("\\", "/"))) {
-        card.append(node("p", "dev-warning", t("Destination: ") + action.destination));
+        card.append(node("p", "dev-warning", t("Destination: ") + visible(action.destination)));
       }
     } else if (action.kind === "run_command") {
-      head.append(node("span", "tag", "COMMAND"), node("code", "mono strong", action.command));
-      card.append(head);
-      if (action.description) card.append(node("p", "dev-hint pad", action.description));
-      card.append(node("p", "dev-hint pad mono", `in ${action.cwd} · timeout ${action.timeout_seconds}s`));
+      const command = String(action.command ?? "");
+      head.append(node("span", "tag", "COMMAND"), node("span", "grow"), node("span", "dev-hint", sizeNote(command)));
+      card.append(head, fullText(command));
+      if (action.description) card.append(modelSays(action.description));
+      card.append(node("p", "dev-hint pad mono", `in ${visible(action.cwd)} · timeout ${action.timeout_seconds}s`));
     } else if (action.kind === "blender_run") {
-      head.append(node("span", "tag", "BLENDER"), node("span", "strong", t("Run in the open Blender")));
+      const code = String(action.code ?? "");
+      head.append(node("span", "tag", "BLENDER"), node("span", "strong", t("Run in the open Blender")),
+                  node("span", "grow"), node("span", "dev-hint", sizeNote(code)));
       card.append(head);
-      if (action.description) card.append(node("p", "dev-hint pad", action.description));
-      card.append(node("pre", "diff", action.code || ""));
+      if (action.description) card.append(modelSays(action.description));
+      card.append(fullText(code));
     } else {
-      head.append(node("span", "strong", action.kind || t("Action")));
-      card.append(head, node("pre", "diff", JSON.stringify(action, null, 2)));
+      head.append(node("span", "strong", visible(action.kind || t("Action"))));
+      card.append(head, fullText(JSON.stringify(action, null, 2)));
     }
     const actions = node("div", "dev-card-actions");
     const decide = async (approved) => {
@@ -194,7 +223,7 @@ window.devui = (() => {
                    yes);
     card.append(actions);
     append(card);
-    if (window.Notification?.permission === "granted" && document.hidden) new Notification(t("AI Assist needs your review"), {body: action.path || action.command || action.description || ""});
+    if (window.Notification?.permission === "granted" && document.hidden) new window.Notification(t("AI Assist needs your review"), {body: t("Open Developer to see what it wants to do.")});
   }
 
   function commandResult(text) {

@@ -481,6 +481,8 @@ code, kbd, pre, .mono { font-family: var(--mono); }
 .grow { flex: 1 1 auto; }
 .tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; background: var(--raised-2); color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .03em; }
 .plan-text { display: block; width: 100%; margin: 0; padding: 12px 14px; border: 0; outline: 0; resize: vertical; background: transparent; color: var(--text); font: 14px/1.6 var(--sans); }
+/* Text to approve is shown whole: wrapped, scrollable and in typed order (bidi override), never clipped. */
+.approval-text { margin: 0; padding: 10px 14px; max-height: 360px; overflow: auto; background: var(--code-bg); color: var(--strong); font: 12.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; direction: ltr; unicode-bidi: bidi-override; }
 .diff { margin: 0; padding: 6px 0; max-height: 420px; overflow: auto; font: 12.5px/1.7 var(--mono); }
 .diff-line { display: block; padding: 0 14px; white-space: pre; }
 .diff-line.add { background: rgba(69, 212, 131, .10); color: var(--green); }
