@@ -304,6 +304,15 @@ class AgentTests(unittest.TestCase):
                     self.assertIn("invisible or direction-changing characters", message)
                     self.assertIn(f"U+{ord(next(c for c in command if not (c.isprintable() or c == ' '))):04X}",
                                   message)
+            # Default-ignorable letters and marks are valid inside names (Python, PowerShell's ${...}),
+            # so `target<U+FE00>` would show as `target` while naming a different variable.
+            for code, command in (("U+FE00", "python3 -c \"t='/'; t\ufe00='/tmp/x'; print(t)\""),
+                                  ("U+3164", "python3 -c \"t\u3164='/tmp/x'; t='/'; print(t\u3164)\""),
+                                  ("U+E0100", "echo a\U000e0100"), ("U+034F", "echo a\u034f")):
+                with self.subTest(code):
+                    result, _ = self.run_responses([tool_response("run_command", {"command": command}),
+                                                    final_response()])
+                    self.assertIn(code, self.tool_results(result)[0])
             result, _ = self.run_responses([tool_response("write_file", {"path": "notes\u202etxt.py", "content": "x"}),
                                             final_response()])
             self.assertIn("U+202E", self.tool_results(result)[0])

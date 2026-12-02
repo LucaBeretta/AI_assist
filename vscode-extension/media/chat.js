@@ -12,6 +12,13 @@ function send(type, values = {}) {
   vscode.postMessage({ type, ...values });
 }
 
+// Invisible and direction-changing characters could make an approval card show something other
+// than what will be written or run: show each one as a visible marker such as ⟦U+202E⟧.
+const HIDDEN = /(?![\t\n])[\p{Cc}\p{Cf}\p{Cs}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
+function visible(value) {
+  return String(value ?? "").replace(HIDDEN, (char) => `⟦U+${char.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}⟧`);
+}
+
 function appendInlineText(parent, value) {
   const pieces = value.split(/(`[^`]+`)/g);
   for (const piece of pieces) {
@@ -125,7 +132,7 @@ function renderApprovals() {
     card.append(label);
     const pathText = document.createElement("p");
     pathText.className = "approval-path";
-    pathText.textContent = command ? `Working directory · ${action.cwd || "project"}` : `File · ${action.destination || action.path || "project file"}`;
+    pathText.textContent = visible(command ? `Working directory · ${action.cwd || "project"}` : `File · ${action.destination || action.path || "project file"}`);
     card.append(pathText);
     if (command) {
       const note = document.createElement("p");
@@ -134,7 +141,7 @@ function renderApprovals() {
       card.append(note);
     }
     const body = document.createElement("pre");
-    body.textContent = command ? action.command || "" : action.diff || action.content || "";
+    body.textContent = visible(command ? action.command || "" : action.diff || action.content || "");
     card.append(body);
     const actions = document.createElement("div");
     actions.className = "approval-actions";

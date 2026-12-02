@@ -2051,6 +2051,11 @@ class StaticTests(unittest.TestCase):
           action:{kind:'blender_run',code:'import bpy\nprint(1)\u2067',description:'Count'}}]);
         const blender = elements.get('dev-thread').children.filter(item => item.className === 'dev-card action-card')[1];
         assert.equal(blender.children.find(item => item.className === 'approval-text').textContent, 'import bpy\nprint(1)⟦U+2067⟧');
+        window.app.onEvent([{type:'approval',task_id:'t',chat_id:'chat-a',approval_id:'a3',
+          action:{kind:'blender_run',code:"t = '~'\nt\uFE00 = '/tmp'\nt\u3164 = 1",description:'Tidy'}}]);
+        const ignorable = elements.get('dev-thread').children.filter(item => item.className === 'dev-card action-card')[2];
+        assert.equal(ignorable.children.find(item => item.className === 'approval-text').textContent,
+                     "t = '~'\nt⟦U+FE00⟧ = '/tmp'\nt⟦U+3164⟧ = 1");
         ''')
 
     @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")

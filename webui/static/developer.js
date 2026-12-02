@@ -72,9 +72,10 @@ window.devui = (() => {
     return item;
   }
 
-  // Control, format and separator characters can hide or reorder text on an approval card:
-  // show each one as a visible marker such as ⟦U+202E⟧. Tab and newline stay as they are.
-  const HIDDEN = /(?![\t\n])[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu;
+  // Control, format, separator, unassigned and other default-ignorable characters (variation
+  // selectors, Hangul fillers) can hide or reorder text on an approval card: show each one as a
+  // visible marker such as ⟦U+202E⟧. Tab and newline stay as they are.
+  const HIDDEN = /(?![\t\n])[\p{Cc}\p{Cf}\p{Cs}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
   function visible(text) {
     return String(text ?? "").replace(HIDDEN, char => "⟦U+" + char.codePointAt(0).toString(16).toUpperCase().padStart(4, "0") + "⟧");
   }

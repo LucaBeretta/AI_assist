@@ -153,7 +153,8 @@ class DeveloperBlenderTests(unittest.TestCase):
     def test_blender_code_that_could_display_differently_is_refused_before_approval(self):
         reviewed = []
         with patch("blender_bridge.run") as run:
-            for code in ("print('ok')  # \u202e)'live'(eteled", "import bpy\u200b", "x = 1\x0bprint(x)"):
+            for code in ("print('ok')  # \u202e)'live'(eteled", "import bpy\u200b", "x = 1\x0bprint(x)",
+                         "home = '~'\nhome\u3164 = '/tmp/x'\nprint(home)", "t = 1\nt\ufe00 = 2"):
                 with self.subTest(code=code), self.assertRaisesRegex(ValueError, "direction-changing"):
                     coding_agent._execute_tool(".", "blender_run", {"code": code}, reviewed.append, None, None)
         run.assert_not_called()

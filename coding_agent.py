@@ -53,12 +53,31 @@ def _file_limit():
     return getattr(_run, "file_limit", _MAX_FILE_BYTES)
 
 
+# Unicode's Default_Ignorable_Code_Point ranges, which display as nothing. Some are letters or
+# combining marks, not format characters: a Hangul filler (U+3164) or a variation selector
+# (U+FE00) is valid inside a Python name, so `target\ufe00 = ...` would look like `target = ...`.
+_IGNORABLE_RANGES = ((0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x115F, 0x1160),
+                     (0x17B4, 0x17B5), (0x180B, 0x180F), (0x200B, 0x200F), (0x202A, 0x202E),
+                     (0x2060, 0x206F), (0x3164, 0x3164), (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF),
+                     (0xFFA0, 0xFFA0), (0xFFF0, 0xFFF8), (0x1BCA0, 0x1BCA3), (0x1D173, 0x1D17A),
+                     (0xE0000, 0xE0FFF))
+
+
+def _is_hidden(char):
+    if char in "\t\n":
+        return False
+    if unicodedata.category(char) in ("Cc", "Cf", "Cs", "Cn", "Zl", "Zp"):
+        return True
+    point = ord(char)
+    return any(low <= point <= high for low, high in _IGNORABLE_RANGES)
+
+
 def _hidden_characters(text):
     """Code points that can hide or reorder what an approval card shows: control and format
     characters (bidi overrides, zero-width marks, byte-order marks), line and paragraph
-    separators and lone surrogates. Tab and newline are ordinary text."""
-    return sorted({f"U+{ord(char):04X}" for char in text
-                   if char not in "\t\n" and unicodedata.category(char) in ("Cc", "Cf", "Cs", "Zl", "Zp")})
+    separators, lone surrogates, unassigned code points and other default-ignorable characters
+    such as variation selectors and Hangul fillers. Tab and newline are ordinary text."""
+    return sorted({f"U+{ord(char):04X}" for char in text if _is_hidden(char)})
 
 
 def _refuse_hidden_characters(text, what):
