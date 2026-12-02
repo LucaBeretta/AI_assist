@@ -866,7 +866,18 @@ window.i18n = (() => {
   "Forward": "Avanti",
   "Ask anything or jump to a section": "Chiedi qualcosa o vai a una sezione",
   "Search or run a command · Ctrl K": "Cerca o esegui un comando · Ctrl K",
-  "Switch the look: classic, 3D cockpit, browser or 3D viewport": "Cambia aspetto: classico, cabina 3D, browser o viewport 3D"
+  "Switch the look: classic, 3D cockpit, browser or 3D viewport": "Cambia aspetto: classico, cabina 3D, browser o viewport 3D",
+  "Processes": "Processi",
+  "Running apps": "App in esecuzione",
+  "By memory": "Per memoria",
+  "By CPU": "Per CPU",
+  "Filter apps": "Filtra le app",
+  "Box size is memory; colour is CPU. Read only on this computer, only while this view is open.": "La dimensione indica la memoria; il colore la CPU. Letto solo su questo computer, solo mentre questa vista è aperta.",
+  "{count} processes": "{count} processi",
+  "{count} apps": "{count} app",
+  "Measuring CPU…": "Misurazione della CPU…",
+  "No matching apps.": "Nessuna app corrispondente.",
+  "{count} more": "altre {count}"
 };
   const en = Object.fromEntries(Object.keys(it).map(key => [key, key]));
   const messages = {en, it};

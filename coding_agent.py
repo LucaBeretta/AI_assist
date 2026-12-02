@@ -34,6 +34,7 @@ import infinite_engine
 from task_checkpoints import CheckpointStore
 from response_metrics import metrics_summary, response_metrics
 import network_gate
+import process_monitor
 
 
 _MAX_FILE_BYTES = 64000
@@ -142,8 +143,14 @@ TOOLS = [
     _schema("run_command", "Request approval for a shell command in the project. Runs with user permissions, not a sandbox.",
             {"command": {"type": "string"}, "description": {"type": "string"},
              "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 120}}, ("command",)),
+    _schema("list_processes", "Read the programs running on this computer, grouped by app, with CPU share and memory. "
+            "Read only: names, process counts, CPU and memory, no command lines. Use it when speed, memory, a busy "
+            "computer or whether a program is running matters.",
+            {"sort_by": {"type": "string", "enum": ["memory", "cpu"]},
+             "limit": {"type": "integer", "minimum": 1, "maximum": 50},
+             "name": {"type": "string", "description": "Optional part of an app name or a process ID to look for."}}),
 ]
-_READ_TOOL_NAMES = frozenset({"list_files", "read_file"})
+_READ_TOOL_NAMES = frozenset({"list_files", "read_file", "list_processes"})
 _READ_TOOLS = [tool for tool in TOOLS if tool["function"]["name"] in _READ_TOOL_NAMES]
 # Offered only while a Blender is connected through the AI Assist Bridge add-on.
 BLENDER_TOOLS = [
@@ -666,6 +673,12 @@ def _execute_tool(project, name, arguments, approve_action, cancel_event, on_eve
         return _write_file(project, arguments, approve_action, cancel_event, on_event)
     if name == "run_command":
         return _run_command(project, arguments, approve_action, cancel_event, on_event)
+    if name == "list_processes":
+        name_filter = arguments.get("name", "")
+        if not isinstance(name_filter, str) or len(name_filter) > 96:
+            raise ValueError("Give an app name of up to 96 characters.")
+        snapshot = process_monitor.default_sampler().sample_twice()
+        return process_monitor.describe(snapshot, arguments.get("sort_by", "memory"), arguments.get("limit", 15), name_filter)
     if name == "blender_scene":
         try:
             return json.dumps(blender_bridge.scene(), ensure_ascii=False)

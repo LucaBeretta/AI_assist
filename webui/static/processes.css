@@ -1,0 +1,30 @@
+/* Mission Control's Processes view: covers the grid while open, in the window's own colours. */
+.compute-window #compute-view { position: relative; }
+.procs-view { position: absolute; inset: 48px 0 0; z-index: 5; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 16px; background: var(--panel); }
+.procs-view[hidden] { display: none; }
+.procs-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.procs-bar h2 { margin: 0; color: var(--accent); font: 600 10px/1.2 var(--mono); letter-spacing: .16em; text-transform: uppercase; }
+.procs-bar .setting-hint { margin: 0; font: 10px var(--mono); color: var(--muted); }
+.procs-bar .spacer { flex: 1; }
+.procs-bar .btn { height: 26px; font: 10.5px var(--mono); }
+.procs-bar .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.procs-bar input { height: 26px; width: 150px; padding: 0 8px; border: 1px solid var(--border); border-radius: 2px; background: var(--raised, transparent); color: var(--strong, inherit); font: 11px var(--mono); }
+.procs-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 300px); gap: 10px; }
+.procs-map { position: relative; min-height: 120px; overflow: hidden; border: 1px solid var(--border); border-radius: 2px; }
+.procs-tile { position: absolute; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 1px; overflow: hidden; margin: 0; padding: 3px 5px;
+  border: 1px solid var(--panel); border-radius: 2px; color: #fff; font: 10.5px var(--mono); text-align: left; cursor: pointer; }
+.procs-tile:hover, .procs-tile:focus-visible { filter: brightness(1.2); outline: none; }
+.procs-tile.selected { outline: 2px solid #fff; outline-offset: -2px; z-index: 1; }
+.procs-tile:disabled { cursor: default; }
+.procs-tile b { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.procs-tile span { opacity: .8; }
+.procs-list { margin: 0; padding: 0; overflow: auto; list-style: none; border: 1px solid var(--border); border-radius: 2px; font: 11px var(--mono); }
+.procs-list li { position: relative; display: flex; gap: 8px; padding: 4px 8px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.procs-list li i { position: absolute; left: 0; top: 0; bottom: 0; opacity: .28; pointer-events: none; }
+.procs-list li span { position: relative; }
+.procs-list li span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.procs-list li span:last-of-type { color: var(--muted); }
+.procs-list .procs-empty { color: var(--muted); }
+@media (max-width: 700px) { .procs-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } .procs-bar input { width: 110px; } }
+.procs-view > .setting-hint { margin: -4px 0 0; font-size: 10.5px; color: var(--muted); }
+#procs-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
