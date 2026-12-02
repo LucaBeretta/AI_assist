@@ -150,6 +150,15 @@ class DeveloperBlenderTests(unittest.TestCase):
         self.assertIn("3 cubes", result)
         self.assertEqual(reviewed[-1], {"kind": "blender_run", "code": "print(3)", "description": "Count cubes"})
 
+    def test_blender_code_that_could_display_differently_is_refused_before_approval(self):
+        reviewed = []
+        with patch("blender_bridge.run") as run:
+            for code in ("print('ok')  # \u202e)'live'(eteled", "import bpy\u200b", "x = 1\x0bprint(x)"):
+                with self.subTest(code=code), self.assertRaisesRegex(ValueError, "direction-changing"):
+                    coding_agent._execute_tool(".", "blender_run", {"code": code}, reviewed.append, None, None)
+        run.assert_not_called()
+        self.assertEqual(reviewed, [])
+
     def test_reading_the_scene_needs_no_approval_and_errors_reach_the_model(self):
         with patch("blender_bridge.scene", return_value={"objects": []}):
             self.assertEqual(json.loads(coding_agent._execute_tool(".", "blender_scene", {}, None, None, None)), {"objects": []})

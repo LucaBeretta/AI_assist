@@ -22,6 +22,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -50,6 +51,24 @@ log = logging.getLogger(__name__)
 
 def _file_limit():
     return getattr(_run, "file_limit", _MAX_FILE_BYTES)
+
+
+def _hidden_characters(text):
+    """Code points that can hide or reorder what an approval card shows: control and format
+    characters (bidi overrides, zero-width marks, byte-order marks), line and paragraph
+    separators and lone surrogates. Tab and newline are ordinary text."""
+    return sorted({f"U+{ord(char):04X}" for char in text
+                   if char not in "\t\n" and unicodedata.category(char) in ("Cc", "Cf", "Cs", "Zl", "Zp")})
+
+
+def _refuse_hidden_characters(text, what):
+    """The person approves exactly what they read: refuse text whose display could differ from what runs."""
+    found = _hidden_characters(text)
+    if found:
+        listed = ", ".join(found[:8]) + (" and others" if len(found) > 8 else "")
+        raise ValueError(f"{what} contains invisible or direction-changing characters ({listed}), so the person "
+                         "could not review it as it would run. No action was taken. Send it again as plain text "
+                         "without them; use escapes such as \\u202e inside strings if one is really needed.")
 
 
 def estimate_tokens(size):
@@ -421,6 +440,11 @@ def _read_file(project, arguments, on_event):
 
 def _write_file(project, arguments, approve_action, cancel_event, on_event, destination_selected=False, expected_old=None):
     target, path = _safe_target(project, arguments.get("path"))
+    # The model's file name is shown on its own: refuse names that could look like another file.
+    # Contents may legitimately hold such characters (a byte-order mark, emoji joiners),
+    # so the approval card shows them as visible markers instead of refusing.
+    if not destination_selected:
+        _refuse_hidden_characters(path, "The file path")
     content = arguments.get("content")
     if not isinstance(content, str):
         raise ValueError("write_file requires complete text content.")
@@ -548,6 +572,7 @@ def _run_command(project, arguments, approve_action, cancel_event, on_event=None
     command = arguments.get("command")
     if not isinstance(command, str) or not command.strip() or len(command) > 12000 or "\x00" in command:
         raise ValueError("run_command requires a nonempty shell command of at most 12,000 characters.")
+    _refuse_hidden_characters(command, "The command")
     timeout = arguments.get("timeout_seconds", 60)
     if isinstance(timeout, bool) or not isinstance(timeout, int) or not 1 <= timeout <= 120:
         raise ValueError("Command timeout must be between 1 and 120 seconds.")
@@ -633,6 +658,7 @@ def _blender_run(arguments, approve_action, cancel_event):
     if (not isinstance(code, str) or not code.strip() or len(code) > blender_bridge.MAX_CODE_CHARS
             or "\x00" in code):
         raise ValueError(f"blender_run needs between 1 and {blender_bridge.MAX_CODE_CHARS:,} characters of Python.")
+    _refuse_hidden_characters(code, "The Blender code")
     description = arguments.get("description") or "Run this Python in the open Blender."
     if not isinstance(description, str):
         raise ValueError("The Blender code description must be text.")
