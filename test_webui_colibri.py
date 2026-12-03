@@ -1,6 +1,7 @@
 """Colibri discovery and chat integration use injected clients or local fixtures."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import base64
 import json
 import os
 from pathlib import Path
@@ -64,6 +65,55 @@ class ColibriApiTests(unittest.TestCase):
         self.assertTrue(stream["ok"], stream)
         self.events.wait("done", stream["stream_id"])
         self.assertEqual(self.store.load(record["id"])["backend"], "Colibri")
+
+    def test_plain_colibri_history_continues_without_shared_memory(self):
+        self.api._memories.set_enabled(True)
+        self.api._memories.put("Private project details")
+        self.client.chat.return_value = "First reply"
+        chat = self.api.new_chat()["chat"]["id"]
+        first = self.api.send(chat, "Hello", "colibri-model", None, "Colibri")
+        self.assertTrue(first["ok"], first)
+        self.events.wait("done", first["stream_id"])
+        second = self.api.send(chat, "A follow-up", "colibri-model", None)
+        self.assertTrue(second["ok"], second)
+        self.events.wait("done", second["stream_id"])
+        self.assertEqual(self.client.chat.call_args.args[0], [
+            {"role": "user", "content": "Hello"},
+            {"role": "assistant", "content": "First reply"},
+            {"role": "user", "content": "A follow-up"},
+        ])
+
+    def test_colibri_refuses_attachments_and_project_context_before_inference(self):
+        chat = self.api.new_chat()["chat"]["id"]
+        attached = self.api.attach(chat, "example.py", base64.b64encode(b"value = 2\n").decode())
+        self.assertTrue(attached["ok"], attached)
+        self.assertFalse(self.api.set_chat_model(chat, "colibri-model", "Colibri")["ok"])
+        self.assertFalse(self.api.send(chat, "Read this", "colibri-model", None, "Colibri")["ok"])
+        self.assertTrue(self.store.load(chat)["attachments"])
+        self.service.default_backend = "Colibri"
+        project = self.api.new_chat(project_path=str(self.store.directory))["chat"]
+        self.assertEqual(project["backend"], "Ollama")
+        self.assertFalse(self.api.send(project["id"], "Read this", "colibri-model", None, "Colibri")["ok"])
+        self.service.prepare.assert_not_called()
+
+    def test_older_and_other_backend_history_cannot_be_forwarded_to_colibri(self):
+        for backend in ("Colibri", "Ollama"):
+            with self.subTest(backend=backend):
+                record = self.store.new_record(model="old-model")
+                record["backend"] = record["environment"]["backend"] = backend
+                record["messages"] = [{"role": "user", "content": "Existing project text"},
+                                      {"role": "assistant", "content": "Existing answer"}]
+                saved = self.store.save(record)
+                chat = saved["id"]
+                self.assertIsNotNone(self.api.open_chat(chat)["colibri_issue"])
+                self.assertFalse(self.api.set_chat_model(chat, "colibri-model", "Colibri")["ok"])
+                self.assertFalse(self.api.send(chat, "Continue", "colibri-model", None, "Colibri")["ok"])
+                if backend == "Colibri":
+                    self.assertFalse(self.api.edit_and_resend(chat, 0, "Continue")["ok"])
+                    self.assertFalse(self.api.regenerate(chat)["ok"])
+                self.assertEqual(self.store.load(chat)["messages"], saved["messages"])
+                self.assertTrue(self.api.set_chat_model(chat, "fake:7b", "Ollama")["ok"])
+        self.service.prepare.assert_not_called()
 
     def test_saved_colibri_selection_does_not_start_ollama(self):
         self.service.default_backend = "Colibri"

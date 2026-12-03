@@ -299,7 +299,6 @@
                     <input id="dev-plan" type="checkbox" checked><span><span data-i18n="Plan first"></span></span>
                   </label>
                   <span id="dev-step" class="dev-step mono"></span>
-                  <label class="toggle"><input id="dev-quality" type="checkbox"><span data-i18n="Colibri quality review"></span></label>
                   <span class="grow"></span>
                   <button id="dev-stop" class="stop-btn" type="button" aria-label="Stop agent" title="Stop · Esc" disabled data-i18n-aria-label="Stop agent" data-i18n-title="Stop · Esc"></button>
                   <button id="dev-run" class="send-btn" type="submit" aria-label="Run task" title="Run · Ctrl+Enter" data-i18n-aria-label="Run task" data-i18n-title="Run · Ctrl+Enter">
@@ -690,15 +689,6 @@
       <select id="setting-idle"><option value="0" data-i18n="Never"></option><option value="5" data-i18n="5 minutes"></option><option value="15" data-i18n="15 minutes"></option><option value="30" data-i18n="30 minutes"></option><option value="60" data-i18n="1 hour"></option></select></label>
     <p class="setting-hint"><span data-i18n="Loaded models and their Unload buttons are on the Models screen."></span> <button id="settings-open-models" class="btn ghost small-btn" type="button" data-i18n="Open Models"></button></p>
   </section>
-  <section class="setting-group" data-pane="models" hidden><h3 data-i18n="Colibri quality review"></h3>
-      <form id="hybrid-form"><label class="check-row"><input id="hybrid-enabled" type="checkbox"><span data-i18n="Offer quality review by default"></span></label>
-        <label class="field"><span data-i18n="Reviewer model"></span><input id="hybrid-model" class="mono" maxlength="256" list="hybrid-model-options" autocomplete="off"></label>
-        <datalist id="hybrid-model-options"></datalist>
-        <p id="hybrid-model-hint" class="setting-hint"></p>
-        <label class="check-row"><input id="hybrid-memory" type="checkbox" checked><span data-i18n="Manage local memory handoff"></span></label>
-        <p class="setting-hint" data-i18n="Ollama acts once; Colibri reviews without tools. Memory handoff unloads only the selected local worker."></p>
-        <p id="hybrid-status" class="setting-hint" role="status"></p>
-      </form></section>
   <section class="setting-group" data-pane="chats" hidden>
     <h3><span data-i18n="Shared memory"></span></h3>
     <div class="setting-row"><label class="check-row"><input id="memory-enabled" type="checkbox"><span><span data-i18n="Use shared memory"></span></span></label>

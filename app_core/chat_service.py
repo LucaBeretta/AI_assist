@@ -18,6 +18,29 @@ import network_gate
 log = logging.getLogger(__name__)
 
 
+def colibri_chat_issue(record):
+    """Check whether a chat contains context outside Colibri's plain-chat boundary."""
+    environment = record["environment"]
+    if (record.get("project_id") or record.get("project_path") or record.get("project_files")
+            or record.get("mode") == "dev" or record.get("agent_history")
+            or environment["pinned_paths"] or environment["instructions"] or record.get("attachments")
+            or any(message["role"] not in {"user", "assistant"} or message.get("attachments")
+                   for message in record["messages"])):
+        return "Colibri is for plain chat. Choose Ollama for files or project context."
+    plain_history = (record.get("_colibri_plain_history") is True
+                     and record.get("backend", environment["backend"]) == "Colibri")
+    if record.get("summary") or ((record["messages"] or record.get("branches")) and not plain_history):
+        return "Start a new plain chat for Colibri. Choose Ollama to continue this chat."
+    return None
+
+
+def colibri_chat_messages(record):
+    issue = colibri_chat_issue(record)
+    if issue:
+        raise ValueError(issue)
+    return [{"role": message["role"], "content": message["content"]} for message in record["messages"]]
+
+
 class ChatService:
     """Share the application lock so engine changes and new streams are atomic."""
 
@@ -143,7 +166,7 @@ class ChatService:
             if not messages or messages[-1] != stream["partial_message"]:
                 raise RuntimeError("This chat changed while the reply was running; the reply was not saved.")
             current["messages"] = messages[:-1]
-        fields = ("messages", "summary", "environment", "model", "backend", "context_length")
+        fields = ("messages", "summary", "environment", "model", "backend", "context_length", "_colibri_plain_history")
         if any(current.get(key) != expected.get(key) for key in fields):
             raise RuntimeError("This chat changed while the reply was running; the reply was not saved.")
         return current
@@ -240,12 +263,13 @@ class ChatService:
                     return self._shared_ai.chat(peer, deepcopy(stream["messages"]), record["model"], on_chunk=chunk,
                                                 on_metrics=metrics, cancel_event=stream["cancel"])
                 if record.get("backend", record["environment"]["backend"]) == "Colibri":
+                    messages = colibri_chat_messages(record)
                     client = self._prepare_colibri(stream["cancel"],
                         lambda text: self._emit("status", text=text, chat_id=record["id"]))
                     if stream["cancel"].is_set():
                         raise engine.StreamStopped()
-                    with network_gate.task("Send a message through Colibri", "Your message, conversation, shared notes and attached or pinned context."):
-                        return client.chat(deepcopy(stream["messages"]), model=record["model"], on_chunk=chunk,
+                    with network_gate.task("Send a message through Colibri", "Your message and plain Colibri chat history."):
+                        return client.chat(messages, model=record["model"], on_chunk=chunk,
                                            on_metrics=metrics, cancel_event=stream["cancel"])
                 loading = ModelLoadProgress(self._emit, record["model"], stream["cancel"],
                                            stream_id=stream_id, chat_id=stream["chat_id"])
