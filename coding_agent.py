@@ -674,6 +674,15 @@ def _local_ollama(host, model):
     return f"{parts.scheme}://{parts.netloc}", model.strip()
 
 
+_PROGRAMS_STAY = "The list of running programs stays on this computer; this model runs elsewhere."
+
+
+def _program_list(message):
+    """Whether a history message holds a list of running programs (not a refusal or a failure)."""
+    return (message.get("role") == "tool" and message.get("tool_name") == "list_processes"
+            and not str(message.get("content", "")).startswith(("Tool failed:", _PROGRAMS_STAY)))
+
+
 def _list_processes(arguments):
     """This computer's running programs, only for a model that runs on this computer."""
     local = getattr(_run, "local_ollama", None)
@@ -683,7 +692,7 @@ def _list_processes(arguments):
     except http.client.HTTPException:
         remote = None
     if remote is not False:
-        raise ValueError("The list of running programs stays on this computer; this model runs elsewhere.")
+        raise ValueError(_PROGRAMS_STAY)
     name_filter = arguments.get("name", "")
     if not isinstance(name_filter, str) or len(name_filter) > 96:
         raise ValueError("Give an app name of up to 96 characters.")
@@ -788,14 +797,17 @@ def request_context_usage(history, context_length, planning=False):
 def _sends(history):
     """What a step sends, for the internet gate's question: the list of running programs only when
     the conversation holds one."""
-    if any(message.get("role") == "tool" and message.get("tool_name") == "list_processes"
-           and not str(message.get("content", "")).startswith("Tool failed:") for message in history):
+    if any(_program_list(message) for message in history):
         return ("Your request, the conversation, the project files and command output the agent has read, "
                 "and the list of programs running on this computer.")
     return "Your request, the conversation, and the project files and command output the agent has read."
 
 
 def _chat(host, model, messages, context_length, cancel_event):
+    if not getattr(_run, "local_ollama", None):
+        # A list read earlier, with a model on this computer, stays here too.
+        messages = [{**message, "content": _PROGRAMS_STAY} if _program_list(message) else message
+                    for message in messages]
     blender = _blender_connected()
     request_messages, prediction = _request_messages(messages, context_length, blender)
     payload = {"model": model, "messages": request_messages, "tools": _tools(getattr(_run, "planning", False), blender), "stream": False,

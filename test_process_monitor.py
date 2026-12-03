@@ -165,7 +165,8 @@ class DeveloperToolTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
 
-    def run_task(self, host, model, replies, remote=False, plan_first=False, on_event=lambda event: None):
+    def run_task(self, host, model, replies, remote=False, plan_first=False, on_event=lambda event: None,
+                 messages=({"role": "user", "content": "Why is it slow?"},)):
         """A Developer task against a fake Ollama: the requests it sent, what each internet-gate
         question said the step sends, the final history, and the gate's cloud-model check."""
         requests, asked, replies = [], [], iter(replies)
@@ -183,7 +184,7 @@ class DeveloperToolTests(unittest.TestCase):
                 patch.object(coding_agent.network_gate, "task", task), \
                 patch.object(coding_agent.network_gate, "_remote_model", return_value=remote,
                              side_effect=remote if isinstance(remote, Exception) else None) as check:
-            result = coding_agent.run_agent(host, model, self.root, [{"role": "user", "content": "Why is it slow?"}],
+            result = coding_agent.run_agent(host, model, self.root, list(messages),
                                             on_event, lambda action: True, plan_first=plan_first,
                                             approve_plan=lambda plan: True)
         return requests, asked, result["messages"], check
@@ -233,6 +234,26 @@ class DeveloperToolTests(unittest.TestCase):
                 check.assert_called_once_with("http://127.0.0.1:11434", "my-alias")
                 self.assertEqual([message["content"] for message in history if message["role"] == "tool"], [REFUSED])
                 self.assertNotIn("programs running", asked[1])
+
+    def test_a_list_read_earlier_is_not_sent_to_a_model_elsewhere(self):
+        _, _, history, _ = self.run_task("http://127.0.0.1:11434", "qwen3:8b", [
+            tool_response("list_processes", {"limit": 3}), final_response("Done")])
+        listed = [message["content"] for message in history if message["role"] == "tool"]
+        self.assertIn("processes running; top", listed[0])
+        later = history + [{"role": "user", "content": "Now fix the typo in README.md."}]
+        for host, model in (("http://192.168.1.20:11434", "qwen3:8b"),  # OLLAMA_HOST on another computer: no question
+                            ("https://ollama.example.com", "qwen3:8b"),
+                            ("http://127.0.0.1:11434", "gpt-oss:120b-cloud")):
+            with self.subTest(host=host, model=model):
+                requests, asked, _, _ = self.run_task(host, model, [final_response("Done")], messages=later)
+                sent = [message["content"] for message in requests[0]["messages"] if message["role"] == "tool"]
+                self.assertEqual(sent, [coding_agent._PROGRAMS_STAY])
+                self.assertNotIn("processes running", json.dumps(requests[0]))
+                self.assertNotIn("programs running", asked[0])
+        # The same history still reaches a model on this computer whole, and the gate's text names the list.
+        requests, asked, _, _ = self.run_task("http://127.0.0.1:11434", "qwen3:8b", [final_response("Done")], messages=later)
+        self.assertEqual([message["content"] for message in requests[0]["messages"] if message["role"] == "tool"], listed)
+        self.assertIn("and the list of programs running on this computer", asked[0])
 
     def test_both_gate_texts_have_italian(self):
         source = (Path(__file__).parent / "webui" / "static" / "strings.js").read_text(encoding="utf-8")
