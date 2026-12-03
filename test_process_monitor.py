@@ -81,6 +81,20 @@ class SamplerTests(unittest.TestCase):
         self.assertTrue(fresh.sample_twice(wait=0.5)["measured"])
         self.assertEqual(slept, [0.4, 0.5])
 
+    def test_a_reading_older_than_ten_seconds_is_not_used_for_cpu_now(self):
+        clock, data, slept = FakeClock(), {}, []
+        def sleep(seconds):  # the app is busy on half a core while the sampler waits
+            slept.append(seconds)
+            clock.now += seconds
+            data["rows"] = {5: {**data["rows"][5], "cpu_seconds": data["rows"][5]["cpu_seconds"] + seconds / 2}}
+        sampler = pm.ProcessSampler(lambda: data["rows"], clock, cores=1, sleep=sleep)
+        data["rows"] = {5: {"name": "busy", "ppid": 1, "cpu_seconds": 10.0, "memory_bytes": 1, "threads": 1, "started": 1}}
+        sampler.sample()
+        clock.now += 11  # idle until now
+        reading = sampler.sample_twice(wait=0.5)
+        self.assertEqual(slept, [0.5])  # a fresh first reading and the whole wait
+        self.assertEqual(reading["processes"][0]["cpu"], 50.0)  # now, not averaged over the last 11.5 seconds
+
     def test_names_made_only_of_control_characters_fall_back_to_the_process_id(self):
         self.assertEqual(pm._clean_name("\x1b\x07", 42), "pid 42")
         self.assertEqual(pm._clean_name(" \x00 ", 43), "pid 43")
