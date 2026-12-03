@@ -129,9 +129,13 @@ Compute shows local CPU, GPU, RAM and Ollama model readings at most once every f
 
 Hourly quiet-time check-ins default off. On Windows, enabling them measures microphone sound levels locally; it saves or sends no audio. After one hour and twenty seconds of quiet, the report waits until chat and Developer work are idle. It summarizes recent saved work and hardware, with an optional reflection from a local Ollama model. Preview now does not enable audio detection. Update checks still require a separate user action and gate approval.
 
-LAN pairing is manual and **off on every launch**. Enter this computer's private IPv4 address in Settings before enabling it. A gated child process offers only discovery and TLS pairing, never the desktop API, chats, inference, files or commands. Compare the certificate code displayed by the target before entering its six-digit PIN; the PIN expires after 120 seconds and allows three attempts. Turning sharing off or closing the app stops the service. Creating the host identity uses the `cryptography` package from `requirements.txt`, which the launchers install. Pairing credentials remain in the private data folder and never enter Compute or bridge metadata.
+LAN pairing starts **off on every launch**. On the host, open **Settings → Privacy & network → LAN pairing**, enter this computer's private IPv4 address and enable pairing. On the other computer, choose **Connect to another computer** and enter or paste the displayed address and port together. Compare the certificate code with the host's screen before entering the six-digit pairing code.
+
+A separate gated child process handles discovery and TLS pairing. Each code lasts two minutes and refreshes while the host's pairing panel is visible. The three-attempt limit carries over when a code refreshes. After pairing succeeds or the limit is reached, the host can select **Get a new code** to pair again. Turning sharing off or closing the app stops the service. The host uses `cryptography` to create its TLS identity. Trust credentials stay in the private data folder.
 
 **Usage sharing** is a second opt-in under LAN pairing, also off on every launch: "Also share this computer's CPU, RAM and GPU usage with paired devices". While it is on, the pairing service answers usage requests only from devices paired with a PIN that present their token over TLS, after they have checked this computer's pinned certificate. Only CPU, RAM and GPU load, the computer's name and its loaded model names are sent. Mission Control on the paired device then shows these as live meters, refreshed every five seconds while it is open.
+
+**Shared AI** is another opt-in, off on every launch. Enable it and allow a specific paired device to see eligible installed Ollama models and send text chat requests to this computer over pinned TLS. The channel is limited to model listing and text chat with local models. Cloud models, file access, tools, downloads and model management are blocked.
 
 **Headless computers such as a Raspberry Pi** can share their usage without the desktop app. Copy this folder to the Pi, then over SSH:
 
@@ -140,7 +144,7 @@ sudo apt install python3-cryptography
 python3 share_usage.py
 ```
 
-It prints an address, port, certificate code and PIN: enter them on your Mac in Settings → Privacy & network → Pair another device. Keep the command running (for example inside `tmux`); Ctrl+C stops sharing. CPU and RAM are reported; a Raspberry Pi reports no GPU load.
+It prints an address, port, certificate code and PIN. On your Mac, use **Settings → Privacy & network → LAN pairing → Connect to another computer** and enter the address as `address:port`. Keep the command running (for example inside `tmux`). Ctrl+C stops sharing. CPU and RAM are reported; a Raspberry Pi reports no GPU load.
 
 ## Preview HTML
 

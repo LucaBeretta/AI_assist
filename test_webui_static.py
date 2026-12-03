@@ -780,6 +780,8 @@ class StaticTests(unittest.TestCase):
         elements.get('sharing-enabled').checked=true;document.getElementById('sharing-address').value='192.168.1.10';
         await elements.get('sharing-enabled').listeners.change();
         assert.deepEqual(calls.at(-1),['sharing',true,'192.168.1.10',false,false]);
+        window.sharingui.onEvent({type:'job_done',operation:'sharing'});
+        await new Promise(resolve=>setImmediate(resolve));
         // Sharing AI is its own choice, and each paired device needs its own tick.
         window.pywebview.api.sharing_state=async()=>({ok:true,enabled:true,usage:false,ai:true,host:null,peers:{pc:{address:'192.168.1.20',port:1,name:'Studio-PC'}},clients:[{id:'abcdef0123456789',ai:false},{id:'fedcba9876543210',name:'Lucas-MacBook',ai:false}]});
         window.pywebview.api.allow_shared_ai=async (...args)=>{calls.push(['allow',...args]);return {ok:true,clients:[{id:'abcdef0123456789',ai:true}]};};
@@ -795,16 +797,49 @@ class StaticTests(unittest.TestCase):
         assert.deepEqual(calls.at(-1),['allow','abcdef0123456789',true]);
         await elements.get('sharing-ai').listeners.change();
         assert.deepEqual(calls.at(-1),['sharing',true,'192.168.1.10',false,true]);
-        let handled = false;
-        elements.get('pair-address').listeners.paste({
-          clipboardData:{getData:()=> ' 192.168.1.20:49152 '},
-          preventDefault(){handled = true;}
-        });
-        assert(handled);
-        assert.equal(elements.get('pair-address').value,'192.168.1.20');
-        assert.equal(elements.get('pair-port').value,'49152');
         window.sharingui.onEvent({type:'job_done',operation:'sharing',result:{peer_id:'peer'}});
         assert.equal(elements.get('sharing-status').textContent,'Device paired securely. Open Compute to check live usage.');
+        ''')
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
+    def test_pairing_panel_refreshes_visible_codes_and_accepts_a_single_endpoint(self):
+        self.run_scenario(r'''
+        let now = 1000, tick, refreshes = 0;
+        window.setInterval = callback => { tick = callback; return 1; };
+        window.clearInterval = () => {};
+        vm.runInNewContext(fs.readFileSync(require('node:path').join(require('node:path').dirname(process.argv[1]),'sharing.js'),'utf8'),
+          {document,window,Date:{now:()=>now}});
+        const api = window.pywebview.api, el = id => document.getElementById(id);
+        const host = {address:'192.168.1.10', port:1234, verification_code:'0123456789ABCDEF'};
+        api.sharing_state = async () => ({ok:true,enabled:true,host:{...host,pin:'001234',expires_at:2}});
+        api.refresh_pairing_pin = async () => ({
+          ok:true,enabled:true,host:{...host,pin:++refreshes === 1 ? '005678' : null,expires_at:4}
+        });
+        api.pair_device = async (...args) => { calls.push(args); return {ok:true}; };
+        await window.sharingui.openSettings();
+        assert.equal(el('sharing-pin').textContent,'001234');
+        el('sharing-details').getClientRects = () => [];
+        now = 2000;
+        await tick();
+        assert.equal(refreshes,0);
+        el('sharing-details').getClientRects = () => [{}];
+        await tick();
+        assert.equal(el('sharing-pin').textContent,'005678');
+        now = 4000;
+        await tick();
+        await tick();
+        assert.equal(refreshes,2);
+        assert.equal(el('sharing-pin').textContent,'');
+        assert.match(el('sharing-expiry').textContent,/used or locked/);
+        el('pair-endpoint').value = '192.168.1.10:0';
+        el('pair-code').value = host.verification_code;
+        el('pair-pin').value = '005678';
+        await el('pair-form').listeners.submit({preventDefault(){}});
+        assert.equal(calls.length,0);
+        el('pair-endpoint').value = '192.168.1.10:1234';
+        await el('pair-form').listeners.submit({preventDefault(){}});
+        assert.deepEqual(calls[0],['192.168.1.10',1234,host.verification_code,'005678']);
+        assert.equal(el('pair-pin').value,'');
         ''')
 
     @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
@@ -875,7 +910,7 @@ class StaticTests(unittest.TestCase):
         pairing.open=true;
         pairing.listeners.toggle();
         assert.deepEqual(calls.at(-1),['sharing_state']);
-        for (const [id,value] of [['address','192.168.1.20'],['port','49152'],['code','0123456789abcdef'],['pin','012345']]) {
+        for (const [id,value] of [['endpoint','192.168.1.20:49152'],['code','0123456789abcdef'],['pin','012345']]) {
           document.getElementById('pair-'+id).value=value;
         }
         elements.get('pair-form').listeners.submit({preventDefault(){}});

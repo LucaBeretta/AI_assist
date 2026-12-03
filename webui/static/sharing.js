@@ -3,29 +3,49 @@
 window.sharingui = (() => {
   const el = id => document.getElementById(id);
   const t = (key, vars = {}) => window.i18n ? window.i18n.t(key, vars) : key.replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ""));
-  let host = null, timer = null;
+  let host = null, timer = null, busy = false, refreshRequested = false, refreshFailed = false;
   const source = document.documentElement?.dataset?.computeSource === "window" ? ["compute"] : [];
   const pairedMessage = source.length ? "Device paired securely. Look for Live under Paired computers." :
     "Device paired securely. Open Compute to check live usage.";
   const call = async (name, ...args) => { const value = await window.pywebview.api[name](...args); if (!value || value.ok === false) throw new Error(window.i18n?.gate?.(value?.error) || value?.error || t("Invalid API response")); return value; };
   function countdown() {
-    const seconds = host ? Math.max(0, Math.ceil(host.expires_at - Date.now() / 1000)) : 0;
-    el("sharing-pin").textContent = seconds ? `${host.pin} · ${seconds} s` : t("PIN expired. Generate a new one.");
+    const seconds = host?.pin ? Math.max(0, Math.ceil(host.expires_at - Date.now() / 1000)) : 0;
+    el("sharing-pin").textContent = seconds ? host.pin : "";
+    const message = !host?.pin ? "Code used or locked. Get a new code." :
+      refreshFailed ? "Could not refresh. Get a new code." : "Refreshing pairing code…";
+    el("sharing-expiry").textContent = seconds ? t("Refreshes in {v0} s", {v0: seconds}) : t(message);
+    return seconds;
+  }
+  async function tick() {
+    if (countdown() || !host?.pin || busy || refreshRequested || document.hidden ||
+        el("sharing-details").getClientRects?.().length === 0) return;
+    refreshRequested = true;
+    try {
+      const state = await call("refresh_pairing_pin");
+      if (!busy) render(state);
+    } catch {
+      refreshFailed = true;
+      countdown();
+    }
   }
   function render(state) {
     el("sharing-enabled").checked = Boolean(state.enabled);
     if (state.enabled) el("sharing-usage").checked = Boolean(state.usage);
     if (state.enabled) el("sharing-ai").checked = Boolean(state.ai);
     renderClients(state.clients || []);
-    el("sharing-details").hidden = !state.enabled;
-    el("sharing-new-pin").disabled = !state.enabled;
     host = state.host;
+    el("sharing-details").hidden = !host;
+    el("sharing-new-pin").disabled = busy || !host;
+    el("sharing-address").disabled = busy || Boolean(host);
+    if (host) el("sharing-address").value = host.address;
+    refreshRequested = false;
+    refreshFailed = false;
     if (timer !== null) window.clearInterval?.(timer);
     timer = null;
     if (host) {
       el("sharing-endpoint").textContent = `${host.address}:${host.port}`;
       el("sharing-code").textContent = host.verification_code;
-      countdown(); timer = window.setInterval?.(countdown, 1000) ?? null;
+      countdown(); timer = window.setInterval?.(tick, 1000) ?? null;
     }
     el("sharing-peers").replaceChildren(...Object.entries(state.peers || {}).map(([id, peer]) => {
       const item = document.createElement("li"); item.textContent = `${peer.name ? `${peer.name} (${id.slice(0, 8)})` : id} · ${peer.address}:${peer.port}`; return item;
@@ -59,7 +79,10 @@ window.sharingui = (() => {
     catch (error) { el("sharing-status").textContent = error.message; }
   }
   async function run(name, ...args) {
+    if (busy) return;
+    busy = true;
     el("sharing-enabled").disabled = true;
+    el("sharing-address").disabled = true;
     el("sharing-usage").disabled = true;
     el("sharing-ai").disabled = true;
     el("sharing-new-pin").disabled = true;
@@ -68,7 +91,15 @@ window.sharingui = (() => {
     try { await call(name, ...args, ...source); }
     catch (error) { el("sharing-status").textContent = error.message; await openSettings(); unlock(); }
   }
-  function unlock() { el("sharing-enabled").disabled = false; el("sharing-usage").disabled = false; el("sharing-ai").disabled = false; el("pair-submit").disabled = false; }
+  function unlock() {
+    busy = false;
+    el("sharing-enabled").disabled = false;
+    el("sharing-address").disabled = Boolean(host);
+    el("sharing-new-pin").disabled = !host;
+    el("sharing-usage").disabled = false;
+    el("sharing-ai").disabled = false;
+    el("pair-submit").disabled = false;
+  }
   const choices = () => [el("sharing-address").value.trim(), Boolean(el("sharing-usage").checked), Boolean(el("sharing-ai").checked)];
   function onEvent(event) {
     if (event.operation !== "sharing" || !event.type.startsWith("job_")) return false;
@@ -76,7 +107,7 @@ window.sharingui = (() => {
       const message = event.type === "job_stopped" ? "Stopped" :
         event.type === "job_done" && event.result?.peer_id ? pairedMessage : "Done";
       el("sharing-status").textContent = event.error || t(message);
-      openSettings(); unlock();
+      openSettings().finally(unlock);
     }
     return true;
   }
@@ -85,18 +116,18 @@ window.sharingui = (() => {
   el("sharing-usage").addEventListener("change", () => { if (el("sharing-enabled").checked) run("set_sharing", true, ...choices()); });
   el("sharing-ai").addEventListener("change", () => { if (el("sharing-enabled").checked) run("set_sharing", true, ...choices()); });
   el("sharing-new-pin").addEventListener("click", () => run("new_pairing_pin"));
-  el("pair-address").addEventListener("paste", event => {
-    const endpoint = event.clipboardData?.getData("text").trim();
-    const match = endpoint?.match(/^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/);
-    if (!match) return;
-    event.preventDefault();
-    el("pair-address").value = match[1];
-    el("pair-port").value = match[2];
-  });
   el("pair-form").addEventListener("submit", event => {
     event.preventDefault();
+    const endpoint = el("pair-endpoint");
+    const parts = /^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/.exec(endpoint.value.trim());
+    const port = Number(parts?.[2]);
+    if (!parts || port < 1 || port > 65535 || parts[1].split(".").some(part => Number(part) > 255)) {
+      el("sharing-status").textContent = t("Enter the address and port shown on the other computer.");
+      endpoint.focus?.();
+      return;
+    }
     const pin = el("pair-pin").value.trim(); el("pair-pin").value = "";
-    run("pair_device", el("pair-address").value.trim(), Number(el("pair-port").value), el("pair-code").value.trim(), pin);
+    return run("pair_device", parts[1], port, el("pair-code").value.trim(), pin);
   });
   return {openSettings, onEvent};
 })();

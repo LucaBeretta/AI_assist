@@ -87,10 +87,16 @@ class PairingProcess:
             self._answer()
 
     def new_pin(self):
+        return self._pin_command("new_pin")
+
+    def refresh_pin(self):
+        return self._pin_command("refresh_pin")
+
+    def _pin_command(self, command):
         with self.lock:
-            if self.process is None or self.process.poll() is not None:
+            if not self.alive():
                 raise ValueError("Enable LAN sharing first.")
-            self.process.stdin.write('{"command":"new_pin"}\n')
+            self.process.stdin.write(json.dumps({"command": command}) + "\n")
             self.process.stdin.flush()
             return self._answer()
 
@@ -287,6 +293,14 @@ class SharingApi:
                 self._sharing_service.new_pin()
                 return self.sharing_state()
         return self._jobs.start("sharing", work, key="sharing", window="compute" if source == "compute" else "main")
+
+    @json_method
+    def refresh_pairing_pin(self):
+        with self._sharing_lock:
+            service = self._sharing_service
+            if not self._sharing_closed and self._sharing.enabled and service is not None and service.alive():
+                service.refresh_pin()
+            return self.sharing_state()
 
     @json_method
     def pair_device(self, address, port, verification_code, pin, source="main"):

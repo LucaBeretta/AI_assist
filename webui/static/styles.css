@@ -1035,6 +1035,11 @@ input[type="file"]:hover::file-selector-button { background: var(--border-2); }
 
 .sharing-clients { list-style: none; margin: 6px 0 10px; padding: 0; }
 .sharing-clients li { padding: 4px 0; }
+.pairing-details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: baseline; }
+.pairing-details dt { color: var(--muted); }
+.pairing-details dd { margin: 0; overflow-wrap: anywhere; }
+.pairing-pin { font-size: 1.375rem; letter-spacing: .12em; color: var(--strong); }
+#sharing-endpoint, #sharing-code { user-select: all; }
 
 /* Models: a heading with a small button beside it. */
 .models-h-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

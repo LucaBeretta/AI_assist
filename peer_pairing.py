@@ -254,6 +254,19 @@ class PairingWindow:
             self._attempts = ATTEMPTS
             return self._pin
 
+    def refresh(self):
+        """Rotate an expired, unused window without granting more attempts."""
+        with self._lock:
+            if self._pin is None:
+                return None, 0
+            now = time.monotonic()
+            if now >= self._expiry:
+                # Draw uniformly from all codes except the one that just expired.
+                code = secrets.randbelow(999_999)
+                self._pin = f"{code + (code >= int(self._pin)):06d}"
+                self._expiry = now + PAIRING_TTL
+            return self._pin, self._expiry - now
+
     def verify_once(self, pin):
         with self._lock:
             if self._pin is None or time.monotonic() >= self._expiry or self._attempts <= 0:

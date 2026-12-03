@@ -29,6 +29,7 @@ class SharingTests(unittest.TestCase):
     def test_reading_state_does_not_construct_a_listener_and_enabled_is_not_restored(self):
         with patch("webui.sharing.PairingProcess") as factory:
             self.assertFalse(self.api.sharing_state()["enabled"])
+            self.assertFalse(self.api.refresh_pairing_pin()["enabled"])
             self.assertFalse(self.api._sharing_directory.exists())
             factory.assert_not_called()
         service = self.service()
@@ -36,6 +37,8 @@ class SharingTests(unittest.TestCase):
             event = self.finish(self.api.set_sharing(True, "192.168.1.10"))
             self.assertEqual(event["type"], "job_done")
             self.assertTrue(self.api.sharing_state()["enabled"])
+            self.assertTrue(self.api.refresh_pairing_pin()["enabled"])
+            service.refresh_pin.assert_called_once_with()
             self.api._close()
         service.stop.assert_called_once()
         other = fixtures.Api(self.events, self.store, self.engine, colibri=self.colibri)
@@ -76,11 +79,15 @@ class SharingTests(unittest.TestCase):
             self.assertEqual(pair.call_args.args[:4], ("192.168.1.20", 1234, "A" * 16, "123456"))
 
     def test_child_protocol_offers_only_pin_and_close_and_stops_on_invalid_input(self):
-        host = Mock(port=1234, fingerprint="a" * 64, window=Mock(open=Mock(return_value="123456")))
+        host = Mock(port=1234, fingerprint="a" * 64, window=Mock(
+            open=Mock(return_value="123456"), refresh=Mock(return_value=("654321", 120))))
         output = io.StringIO()
-        serve("192.168.1.10", self.store.directory, io.StringIO('{"command":"new_pin"}\n{"command":"close"}\n'), output, factory=Mock(return_value=host))
+        serve("192.168.1.10", self.store.directory,
+              io.StringIO('{"command":"refresh_pin"}\n{"command":"new_pin"}\n{"command":"close"}\n'),
+              output, factory=Mock(return_value=host))
         replies = [json.loads(line) for line in output.getvalue().splitlines()]
-        self.assertEqual([item["pin"] for item in replies], ["123456", "123456"])
+        self.assertEqual([item["pin"] for item in replies], ["123456", "654321", "123456"])
+        host.window.refresh.assert_called_once_with()
         host.start.assert_called_once(); host.stop.assert_called_once()
         host.reset_mock(); output = io.StringIO()
         serve("192.168.1.10", self.store.directory, io.StringIO('{"command":"run","text":"bad"}\n'), output, factory=Mock(return_value=host))

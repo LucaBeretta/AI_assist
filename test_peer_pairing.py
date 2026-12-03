@@ -61,6 +61,7 @@ class PairingWindowTests(unittest.TestCase):
         self.assertFalse(window.verify_once("123"))
         self.assertTrue(window.verify_once(pin))
         self.assertFalse(window.verify_once(pin))
+        self.assertEqual(window.refresh(), (None, 0))
 
     def test_three_wrong_attempts_close_window(self):
         window = PairingWindow()
@@ -75,6 +76,23 @@ class PairingWindowTests(unittest.TestCase):
             window = PairingWindow()
             pin = window.open(seconds=1)
             self.assertFalse(window.verify_once(pin))
+
+    def test_rotation_keeps_the_attempt_budget_and_rejects_the_expired_code(self):
+        with patch("peer_pairing.time.monotonic", return_value=50.0) as clock, \
+                patch("peer_pairing.secrets.randbelow", side_effect=[123456, 123456]):
+            window = PairingWindow()
+            old = window.open(seconds=2)
+            self.assertFalse(window.verify_once("000000"))
+            self.assertEqual(window.refresh(), (old, 2))
+            clock.return_value = 52.0
+            self.assertFalse(window.verify_once(old))
+            fresh, lifetime = window.refresh()
+            self.assertNotEqual(fresh, old)
+            self.assertGreater(lifetime, 0)
+            self.assertFalse(window.verify_once(old))
+            self.assertFalse(window.verify_once("000000"))
+            self.assertEqual(window.refresh(), (None, 0))
+            self.assertFalse(window.verify_once(fresh))
 
 
 class TrustStoreTests(unittest.TestCase):
