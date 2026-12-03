@@ -28,7 +28,7 @@ python AIassist.py
 
 Installa prima Colibri con le sue istruzioni. In **Modelli → Motore Colibri**, scegli la cartella con **Sfoglia**, carica il catalogo e scegli un modello compatibile. L'app usa i comandi del launcher Colibri per installazione, contesto, avvio e arresto. La cartella può essere trovata anche con `COLIBRI_DIR` o nelle posizioni locali comuni.
 
-Colibri usa un modello alla volta. Le operazioni sul server vengono bloccate mentre una chat o una revisione lo usa. Un server remoto si usa già avviato: installazione e avvio/arresto richiedono una cartella locale conosciuta. `COLIBRI_URL` sceglie il server; `COLI_API_KEY` fornisce la chiave facoltativa senza salvarla nelle impostazioni web.
+Colibri usa un modello alla volta. Le operazioni sul server vengono bloccate mentre una chat lo usa. Per installare un modello o avviare e arrestare il server serve una cartella locale conosciuta. `COLIBRI_URL` sceglie il server; `COLI_API_KEY` fornisce la chiave facoltativa senza salvarla nelle impostazioni web.
 
 ## 3. Selettore motore e chat
 
@@ -38,11 +38,11 @@ Il selettore nel composer raggruppa i modelli per **Ollama / Colibri**. Le opzio
 
 Stop interrompe una risposta e conserva il testo arrivato. Invio durante lo streaming non la ferma. Le bozze vengono salvate; dopo un'interruzione si può conservare o scartare una risposta parziale. Le chat in incognito restano solo in memoria e non entrano nel backup né nella memoria condivisa.
 
-## 5. Developer: modifiche e revisione qualità
+## 5. Developer: modifiche al progetto
 
 Il Developer web usa un modello Ollama con strumenti. Scegli una cartella esistente e fissa i file prima del compito. **Prima un piano** richiede l'approvazione del piano; ogni modifica e comando passa poi dalla propria approvazione. I diff possono essere applicati a blocchi e i punti di ripristino recuperano i file del compito. I comandi usano i permessi del tuo account.
 
-Il limite file salvato parte da 64 KB e supporta valori fino a 1 MB; i file grandi possono essere letti per intervalli di righe. Colibri può fare una revisione qualità senza strumenti dopo un solo lavoro Ollama: si configura nelle Impostazioni e si sceglie per il compito. Lo scambio di memoria gestisce solo il modello locale scelto e una cartella Colibri conosciuta. Fermare la sola revisione conserva il lavoro già completato. La revisione è un consiglio, non una prova che tutto funzioni.
+Il limite file salvato parte da 64 KB e supporta valori fino a 1 MB. I file grandi possono essere letti per intervalli di righe. Colibri è disponibile per le chat di testo e riceve i messaggi scritti nella chat e la sua cronologia. Per lavorare con file e progetti, usa Ollama.
 
 ## 6. Stato, memoria e scorciatoie
 

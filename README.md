@@ -31,10 +31,10 @@ The first-run page shows the computer's hardware and recommended models, offers 
 ## Chats and developer workspace
 
 - **Chat** streams selectable Markdown and code. The composer selects the engine/model and context. Context usage stays visible; its menu compacts the conversation or starts a new chat with the same environment. Stop keeps the partial reply. Chats support drafts, recovery of interrupted replies, attachments, answer versions and incognito sessions. Incognito chats remain in memory and are excluded from exports.
-- **Developer** uses an existing project folder and an Ollama model with native tools. Browse for a folder, pin files and describe a task. Plan first asks for approval before actions; file diffs and shell commands have their own approvals. Activity distinguishes real tool results from model prose. Checkpoints can restore task changes. Colibri is available for chat and optional quality review; the web Developer tool executor currently requires Ollama.
+- **Developer** uses an existing project folder and an Ollama model with native tools. Browse for a folder, pin files and describe a task. Plan first asks for approval before actions; file diffs and shell commands have their own approvals. Activity distinguishes real tool results from model prose. Checkpoints can restore task changes.
 - **Models** shows hardware, installed/loaded Ollama models, recommendations and download progress. Its Colibri panel manages a known local Colibri installation.
 - **Models** lists each installed model with what it can do, as its Ollama reports it (reads pictures, can use tools, thinks before answering), and a separate list of the models paired computers share, each with **Use in chat**.
-- **Settings** contains language, Night/Day appearance, idle model unloading, shared memory, saved prompts, update checks, Colibri quality review and chat export.
+- **Settings** contains language, Night/Day appearance, idle model unloading, shared memory, saved prompts, update checks and chat export.
 
 The chat sidebar supports search, rename and deletion, date groups and projects. Projects share instructions, a folder and a default environment. Right-click a chat for instructions and memory selection. Existing chats keep their titles, messages and tool history; their storage format is unchanged. Attachments and pinned paths remain subject to the configured file limit and project access rules. Images require reported vision support; PDF text extraction uses the offline `pypdf` dependency.
 
@@ -54,15 +54,9 @@ The chat sidebar supports search, rename and deletion, date groups and projects.
 
 Type `/` in the composer to insert a saved prompt. Zoom and language preferences are saved. Code blocks have Copy, Save as and, for HTML, Preview actions.
 
-### Ollama + Colibri quality review
+### Colibri plain chat
 
-In **Settings → Colibri quality review**, enter the reviewer model and optionally enable the default. The Developer checkbox selects review for an individual task. Configure Colibri first in Models.
-
-Ollama executes the approved task once. Colibri then receives one bounded review containing requirements, worker results, recorded command outcomes and changed-file excerpts. The review has no tools and is labelled advisory: it cannot prove visual correctness or turn model claims into verification evidence.
-
-**Manage local memory handoff** releases only the selected local Ollama worker and manages a known local Colibri server between stages. Remote servers are not stopped. Choose a local Colibri folder or disable handoff for a manually managed server. Conflicting uses of the worker and reviewer are blocked during this operation.
-
-Review is off by default. It adds at most one 768-token review request with a 120-second HTTP deadline. A failed or cancelled review preserves completed worker changes and history; the worker is never automatically retried. Loading and review can add time. Activity records the stages.
+Configure Colibri in **Models** and start a new plain chat to use it. AI Assist sends the text you submit and the plain history built in that Colibri chat. Use Ollama for project chats, attachments, pinned files, shared memory and custom instructions. Existing chats remain readable, and you can choose Ollama to continue a chat with older history. A remote Colibri server receives the plain text you submit there.
 
 ### Continuous improvement feedback (opt-in memory)
 

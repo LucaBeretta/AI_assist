@@ -5,9 +5,9 @@ import threading
 import unittest
 from unittest.mock import Mock, patch
 
-from coding_agent import AgentCancelled
 from test_coding_agent import tool_response, final_response
 import test_webui_app as fixtures
+from webui.app import Api
 
 
 class ParityTests(unittest.TestCase):
@@ -88,46 +88,27 @@ class ParityTests(unittest.TestCase):
             self.assertEqual(self.result(identity)["result"]["url"], "https://test.vercel.app")
             self.assertEqual(deploy_mock.call_args.args[:2], (self.project, "test-project"))
 
-    def test_hybrid_review_runs_once_after_approval_without_tools(self):
-        self.service.url, self.service._explicit_url = "https://review.example/v1", True
-        self.service.folder = lambda: None
-        self.api.set_hybrid_settings(True, "reviewer", False)
+    def test_legacy_colibri_review_settings_cannot_send_developer_code(self):
+        (self.store.directory / "hybrid.settings").write_text(
+            '{"enabled":true,"review_model":"reviewer","manage_memory":true}', encoding="utf-8")
+        self.api._close()
+        self.api = Api(self.events, self.store, self.engine, colibri=self.service)
+        self.addCleanup(self.api._close)
         chat = self.api.new_chat()["chat"]["id"]
-        self.api.set_chat_model(chat, "fake:7b")
-        with patch("coding_agent._chat", side_effect=[tool_response("write_file", {"path": "a.py", "content": "value = 2\n"}), final_response()]) as worker, \
-                patch("colibri_backend.ColibriClient.review", return_value="Add a focused check.") as review:
+        self.assertTrue(self.api.set_chat_model(chat, "fake:7b")["ok"])
+        self.assertFalse(hasattr(self.api, "set_hybrid_settings"))
+        self.assertFalse(self.api.run_agent(chat, "Write a.py", str(self.project), quality_review=True)["ok"])
+        with patch("coding_agent._chat", side_effect=[
+                tool_response("write_file", {"path": "a.py", "content": "value = 2\n"}), final_response()]) as worker, \
+                patch("colibri_backend.ColibriClient.review") as review:
             task = self.api.run_agent(chat, "Write a.py", str(self.project))["task_id"]
             approval = self.events.wait("approval")
-            review.assert_not_called()
             self.assertFalse((self.project / "a.py").exists())
             self.api.approve_action(task, approval["approval_id"], True)
             self.events.wait("agent_done")
             self.assertEqual(worker.call_count, 2)
-            review.assert_called_once()
-            self.assertEqual(review.call_args.args[1], "reviewer")
-            self.assertEqual([item["role"] for item in review.call_args.args[0]], ["system", "user"])
+            review.assert_not_called()
         self.assertEqual((self.project / "a.py").read_text(), "value = 2\n")
-        self.assertIn("advisory", self.store.load(chat)["messages"][-1]["content"])
-
-    def test_cancelling_only_review_keeps_completed_worker_history(self):
-        self.service.url, self.service._explicit_url = "https://review.example/v1", True
-        self.service.folder = lambda: None
-        self.api.set_hybrid_settings(True, "reviewer", False)
-        chat = self.api.new_chat()["chat"]["id"]
-        self.api.set_chat_model(chat, "fake:7b")
-        entered = threading.Event()
-        def review(messages, model, cancel):
-            entered.set(); cancel.wait(3)
-            raise AgentCancelled("Stopped review")
-        with patch("coding_agent._chat", return_value=final_response()), patch("colibri_backend.ColibriClient.review", side_effect=review):
-            task = self.api.run_agent(chat, "Read only", str(self.project))["task_id"]
-            self.assertTrue(entered.wait(2))
-            self.assertFalse(self.api.stop_colibri()["ok"])
-            self.api.stop_task(task)
-            self.events.wait("agent_stopped")
-        saved = self.store.load(chat)
-        self.assertIn("kept", saved["messages"][-1]["content"])
-        self.assertEqual(saved["last_response"]["status"], "stopped")
 
     def test_job_errors_and_closed_delivery_do_not_escape_to_workers(self):
         with patch("webui.parity.check_update", side_effect=RuntimeError("offline")):
@@ -137,32 +118,6 @@ class ParityTests(unittest.TestCase):
         self.assertIsNone(self.result(identity, "job_error")["result"])
         self.api._close()
         self.assertFalse(self.api.check_updates()["ok"])
-
-    def test_handoff_blocks_other_users_of_worker_until_review_finishes(self):
-        self.api.set_hybrid_settings(True, "reviewer", True)
-        chat = self.api.new_chat()["chat"]["id"]
-        self.api.set_chat_model(chat, "fake:7b")
-        other = self.api.new_chat()["chat"]["id"]
-        entered, release = threading.Event(), threading.Event()
-        self.addCleanup(release.set)
-        def review(*args):
-            entered.set(); release.wait(3)
-            return "Checked source only."
-        callbacks = ({"url": self.service.url}, Mock(), Mock(), Mock())
-        with patch("hybrid_memory.memory_callbacks", return_value=callbacks), \
-                patch("coding_agent._chat", return_value=final_response()), \
-                patch("colibri_backend.ColibriClient.review", side_effect=review):
-            self.assertTrue(self.api.run_agent(chat, "Inspect", str(self.project))["ok"])
-            self.assertTrue(entered.wait(2))
-            self.assertFalse(self.api.send(other, "Hello", "fake:7b", None)["ok"])
-            self.assertFalse(self.api.run_agent(other, "Inspect", str(self.project), quality_review=False)["ok"])
-            release.set()
-            self.events.wait("agent_done")
-            for callback in callbacks[1:]:
-                callback.assert_called_once()
-        self.service.folder = lambda: None
-        self.assertIn("Colibri folder", self.api.run_agent(other, "Inspect", str(self.project))["error"])
-
 
 if __name__ == "__main__":
     unittest.main()

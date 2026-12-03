@@ -24,7 +24,7 @@ from webui.bridge import Bridge
 from webui.web_browser import WebBrowserApi
 from webui.developer import DeveloperTasks
 from app_core import photo_video
-from app_core.chat_service import ChatService
+from app_core.chat_service import ChatService, colibri_chat_issue, colibri_chat_messages
 from app_core import shared_ai
 import developer_tools
 from task_checkpoints import CheckpointStore
@@ -43,7 +43,7 @@ from webui.recent_clips import RecentClips, video_header_matches
 from webui.colibri import ColibriService
 from webui.api_utils import json_method as _json_method
 from webui.jobs import Jobs
-from webui.parity import ParityApi, hybrid_settings, relaunch
+from webui.parity import ParityApi, relaunch
 from webui.feedback_loop import FeedbackApi
 from webui.privacy import PrivacyApi
 from app_core.privacy import privacy_status
@@ -131,7 +131,6 @@ class Api(FeedbackApi, SharingApi, PrivacyApi, ParityApi, CharacterApi, OpenCode
         self._video_jobs = {}
         self._colibri = colibri if colibri is not None else ColibriService(self._store.directory)
         self._jobs = Jobs(self._bridge.emit)
-        self._hybrid = hybrid_settings(self._store.directory)
         self._init_privacy()
         self._init_sharing()
         self._compute = ComputePoller(TelemetrySampler(self._engine.ollama_url()), self._bridge.emit, peers=self._peer_status)
@@ -676,6 +675,12 @@ class Api(FeedbackApi, SharingApi, PrivacyApi, ParityApi, CharacterApi, OpenCode
             context = result["text"]
         return request_messages(record, context, self._memories.used(record) if memories is None else memories)
 
+    def _chat_request(self, record):
+        if record.get("backend", record["environment"]["backend"]) == "Colibri":
+            return colibri_chat_messages(record), []
+        memories = self._memories.used(record)
+        return self._request_messages(record, memories), memories
+
     def _pinned_files(self, record):
         result = []
         for path in record["environment"]["pinned_paths"]:
@@ -760,8 +765,7 @@ class Api(FeedbackApi, SharingApi, PrivacyApi, ParityApi, CharacterApi, OpenCode
         return {"ok": True, "engine": backend, "host": colibri["host"] if backend == "Colibri" else self._engine.ollama_url(),
                 "models": colibri["models"] if backend == "Colibri" else models,
                 "loaded": loaded, "settings": deepcopy(self._settings), "colibri": colibri,
-                "ollama": {"models": models, "loaded": loaded, "error": ollama_error}, "interrupted": interrupted,
-                "hybrid": deepcopy(self._hybrid)}
+                "ollama": {"models": models, "loaded": loaded, "error": ollama_error}, "interrupted": interrupted}
 
     def _warn_vram(self, loaded):
         if len(loaded) < 2:
@@ -817,7 +821,12 @@ class Api(FeedbackApi, SharingApi, PrivacyApi, ParityApi, CharacterApi, OpenCode
             record = self._chats.load(chat_id)
         target_backend = backend if backend is not None else record.get("backend", record["environment"]["backend"])
         self._check_backend(target_backend)
-        self._require_vision(model, self._request_messages(record), target_backend)
+        if target_backend == "Colibri":
+            issue = colibri_chat_issue(record)
+            if issue:
+                raise ValueError(issue)
+        else:
+            self._require_vision(model, self._request_messages(record), target_backend)
         with self._lock:
             self._require_idle(chat_id)
             if self._chats.load(chat_id) != record:
@@ -826,6 +835,8 @@ class Api(FeedbackApi, SharingApi, PrivacyApi, ParityApi, CharacterApi, OpenCode
                 record["_agent_history_stale"] = True
             record["model"] = record["environment"]["model"] = model
             record["backend"] = record["environment"]["backend"] = target_backend
+            if target_backend != "Colibri":
+                record.pop("_colibri_plain_history", None)
             return {"ok": True, "chat": self._chats.save(record)}
 
     def _backend_known(self, backend):
@@ -917,26 +928,11 @@ class Api(FeedbackApi, SharingApi, PrivacyApi, ParityApi, CharacterApi, OpenCode
             raise ValueError("Plan-first must be boolean and max_steps must be between 1 and 30.")
         if type(context) is not int or not 2048 <= context <= 1048576:
             raise ValueError("Choose a Developer context between 2048 and 1048576.")
+        # Older callers may still pass the retired flag. Reject requests for review.
+        if quality_review is not None and quality_review is not False:
+            raise ValueError("Developer uses Ollama. Colibri is available for plain chat.")
         with self._lock:
             record = self._version_record(chat_id)
-            if quality_review is not None and type(quality_review) is not bool:
-                raise ValueError("Quality review must be true or false.")
-            use_review = self._hybrid["enabled"] if quality_review is None else quality_review
-            if self._developer.manages_model(record["model"]):
-                raise ValueError("Wait for the current quality review memory handoff to finish.")
-            hybrid = None
-            if use_review:
-                if not self._hybrid["review_model"]:
-                    raise ValueError("Choose a Colibri reviewer in Settings first.")
-                self._require_colibri_idle()
-                if self._hybrid["manage_memory"] and (self._developer.uses_model(record["model"])
-                        or any(item["record"]["model"] == record["model"] for item in self._chats.active_streams())):
-                    raise ValueError("Stop this model's other streams before enabling memory handoff.")
-                hybrid = {**self._hybrid, "url": self._colibri.url, "key": self._colibri._key,
-                          "directory": self._colibri.folder(), "follow_report": not self._colibri._explicit_url}
-                if (hybrid["manage_memory"] and is_local(hybrid["url"])
-                        and is_local(self._engine.ollama_url()) and not hybrid["directory"]):
-                    raise ValueError("Choose the local Colibri folder or turn off automatic memory handoff.")
             root = developer_tools._project_root(project or record["project_path"])
             if self._developer.uses_project(root):
                 raise ValueError("Another Developer task is already changing this project.")
@@ -964,7 +960,6 @@ class Api(FeedbackApi, SharingApi, PrivacyApi, ParityApi, CharacterApi, OpenCode
                 project_root=str(root), messages=history, plan_first=plan_first, max_steps=max_steps,
                 context_length=context, file_limit=chat_attachments.file_limit(self._store.directory),
                 checkpoint_store=self._checkpoints,
-                hybrid=hybrid,
                 keep_alive=f"{self._settings['idle_unload_minutes']}m" if self._settings["idle_unload_minutes"] else -1)
 
     @_json_method
@@ -1102,7 +1097,7 @@ class Api(FeedbackApi, SharingApi, PrivacyApi, ParityApi, CharacterApi, OpenCode
             record = self._chats.load(id)
             self._status_chat = id
             return {"ok": True, "chat": record, "versions": chat_versions.versions(record), "pinned_files": self._pinned_files(record),
-                    "unsaved_replies": self._chats.unsaved_replies(id)}
+                    "unsaved_replies": self._chats.unsaved_replies(id), "colibri_issue": colibri_chat_issue(record)}
 
     def _version_record(self, chat_id):
         self._require_idle(chat_id)
@@ -1122,9 +1117,9 @@ class Api(FeedbackApi, SharingApi, PrivacyApi, ParityApi, CharacterApi, OpenCode
             if not record["model"]:
                 raise ValueError("Choose a model before regenerating.")
             chat_versions.fork(record, len(record["messages"]) - 2, [])
+            messages, memories = self._chat_request(record)
             record = self._chats.save(record)
-            memories = self._memories.used(record)
-            return self._launch(record, kind="chat", messages=self._request_messages(record, memories),
+            return self._launch(record, kind="chat", messages=messages,
                                 context=record["context_length"], memories_used=memories)
 
     @_json_method
@@ -1140,9 +1135,9 @@ class Api(FeedbackApi, SharingApi, PrivacyApi, ParityApi, CharacterApi, OpenCode
             edited = deepcopy(record["messages"][index])
             edited["content"] = text
             chat_versions.fork(record, index - 1, [edited])
+            messages, memories = self._chat_request(record)
             record = self._chats.save(record)
-            memories = self._memories.used(record)
-            return self._launch(record, kind="chat", messages=self._request_messages(record, memories),
+            return self._launch(record, kind="chat", messages=messages,
                                 context=record["context_length"], memories_used=memories)
 
     @_json_method
@@ -1179,6 +1174,9 @@ class Api(FeedbackApi, SharingApi, PrivacyApi, ParityApi, CharacterApi, OpenCode
                     record["environment"]["pinned_paths"] = []
                     record["project_files"] = []
                 record["project_path"] = str(root)
+            if (project_id is not None or root is not None) and record["backend"] == "Colibri":
+                record["backend"] = record["environment"]["backend"] = "Ollama"
+                record["model"] = record["environment"]["model"] = ""
             if incognito:
                 record["incognito"] = True
                 record["environment"]["memory_ids"] = []
@@ -1272,6 +1270,8 @@ class Api(FeedbackApi, SharingApi, PrivacyApi, ParityApi, CharacterApi, OpenCode
             history = history or self._request_messages(record)
             # The engine uses 4096 when no explicit or loaded context is known.
             used = coding_agent.request_context_usage(history, total or 4096)["used"]
+        elif record.get("backend", record["environment"]["backend"]) == "Colibri":
+            used = estimate_tokens("".join(message["content"] for message in record["messages"]))
         else:
             used = estimate_tokens("".join(message["content"] for message in self._request_messages(record)))
         level = "full" if total and used * 100 >= total * 95 else "warn" if total and used * 100 >= total * 80 else "ok"
@@ -1342,15 +1342,21 @@ class Api(FeedbackApi, SharingApi, PrivacyApi, ParityApi, CharacterApi, OpenCode
             backend = backend if backend is not None else record.get("backend", record["environment"]["backend"])
             if not self._backend_known(backend):
                 raise ValueError("Choose Ollama or Colibri.")
-            if backend == "Colibri" and (self._jobs.busy("colibri") or self._developer.uses_colibri()):
-                raise ValueError("Wait for the Colibri operation or quality review to finish.")
-            if backend == "Ollama" and self._developer.manages_model(model):
-                raise ValueError("Wait for the current quality review memory handoff to finish.")
+            if backend == "Colibri":
+                if self._jobs.busy("colibri"):
+                    raise ValueError("Wait for the Colibri operation to finish.")
+                issue = colibri_chat_issue(record)
+                if issue:
+                    raise ValueError(issue)
             if self._busy(chat_id):
                 raise ValueError("This chat already has an active stream.")
             if record["messages"] and record["messages"][-1].get("partial"):
                 raise ValueError("Keep or discard the interrupted reply before sending.")
             original = deepcopy(record)
+            if backend == "Colibri":
+                record["_colibri_plain_history"] = True
+            else:
+                record.pop("_colibri_plain_history", None)
             record["model"], record["context_length"] = model, context
             record["backend"] = backend
             record["environment"].update(backend=backend, model=model, context_length=context)
@@ -1359,8 +1365,7 @@ class Api(FeedbackApi, SharingApi, PrivacyApi, ParityApi, CharacterApi, OpenCode
                 message["attachments"] = record.pop("attachments")
             record["messages"].append(message)
             record["draft"] = ""
-        memories = self._memories.used(record)
-        messages = self._request_messages(record, memories)
+        messages, memories = self._chat_request(record)
         self._require_vision(model, messages, backend)
         with self._lock:
             self._require_idle(chat_id)

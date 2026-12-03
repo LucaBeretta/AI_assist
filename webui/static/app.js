@@ -59,12 +59,16 @@ window.app = (() => {
   function controls() {
     updateFootnote();
     const active = activeStream(selected);
-    element("send").disabled = !connected || !engineReady || !selected || openingChat || !element("model").value || submitting || Boolean(active);
+    const colibri = modelChoice().backend === "Colibri", issue = currentChat()?.colibri_issue;
+    const colibriGroup = Array.from(element("model").children).find(group => group.label === "Colibri");
+    if (colibriGroup) colibriGroup.disabled = Boolean(issue) || !lastState?.colibri?.running || !lastState.colibri.models?.length;
+    element("send").disabled = !connected || !engineReady || !selected || openingChat || !element("model").value ||
+      submitting || Boolean(active) || (colibri && Boolean(issue));
     element("prompt").disabled = openingChat;
     element("stop").disabled = !active || Boolean(active.stopping);
     element("compact").disabled = !selected || openingChat || submitting || Boolean(active);
     element("same-environment").disabled = !selected || openingChat;
-    element("attach").disabled = !selected || openingChat || Boolean(active);
+    element("attach").disabled = !selected || openingChat || Boolean(active) || colibri;
   }
 
   function button(label, className, onClick, aria) {
@@ -566,7 +570,8 @@ window.app = (() => {
         await chatLoads.get(id);
         return;
       }
-      if (selected === id) openedChat = {...result.chat, versions: result.versions || {}, unsaved_replies: result.unsaved_replies || []};
+      if (selected === id) openedChat = {...result.chat, versions: result.versions || {},
+        unsaved_replies: result.unsaved_replies || [], colibri_issue: result.colibri_issue};
       if (chats.has(id)) chats.set(id, sidebarChat(result.chat));
     } finally {
       if (chatLoads.get(id) === request) chatLoads.delete(id);
@@ -691,6 +696,14 @@ window.app = (() => {
     if (!note) return;
     const backend = modelChoice().backend;
     const computer = backend.startsWith("peer:") ? sharedNames[backend] || t("a paired computer") : null;
+    if (backend === "Colibri") {
+      // Colibri gets plain chat only: say where messages go, or why this chat cannot use it.
+      const message = currentChat()?.colibri_issue
+        || "Colibri sends plain chat messages to its configured server. Use Ollama for code and files.";
+      note.setAttribute?.("data-i18n", message);
+      note.textContent = t(message);
+      return;
+    }
     if (computer) {
       note.removeAttribute?.("data-i18n");
       note.textContent = t("Runs on {v0}, over your home network. Answers can be wrong.", {v0: computer});
@@ -745,6 +758,8 @@ window.app = (() => {
     const text = element("prompt").value;
     if (!chatId || openingChat || submitting || !text.trim() || activeStream(chatId)) return;
     const choice = modelChoice(), model = choice.name;
+    const issue = currentChat()?.colibri_issue;
+    if (choice.backend === "Colibri" && issue) { showError(new Error(t(issue))); return; }
     const rawContext = element("context").value;
     const editing = editingIndex;
     const draft = editing === null ? rememberDraft(chatId, text) : null;
