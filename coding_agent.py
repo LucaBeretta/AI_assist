@@ -687,7 +687,8 @@ def _list_processes(arguments):
     name_filter = arguments.get("name", "")
     if not isinstance(name_filter, str) or len(name_filter) > 96:
         raise ValueError("Give an app name of up to 96 characters.")
-    snapshot = process_monitor.default_sampler().sample_twice()
+    # A sampler of its own: a Mission Control reading moments before would cut the CPU window short.
+    snapshot = process_monitor.ProcessSampler().sample_twice()
     return process_monitor.describe(snapshot, arguments.get("sort_by", "memory"), arguments.get("limit", 15), name_filter)
 
 

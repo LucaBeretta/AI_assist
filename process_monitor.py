@@ -165,8 +165,8 @@ def read_processes():
 class ProcessSampler:
     """Thread-safe. CPU share is measured since the previous call, as a share of the whole computer."""
 
-    def __init__(self, reader=read_processes, clock=time.monotonic, cores=None):
-        self.reader, self.clock = reader, clock
+    def __init__(self, reader=read_processes, clock=time.monotonic, cores=None, sleep=time.sleep):
+        self.reader, self.clock, self.sleep = reader, clock, sleep
         self.cores = max(1, cores or os.cpu_count() or 1)
         self._lock = threading.Lock()
         self._previous = None  # (time, {pid: (started, cpu_seconds)})
@@ -190,12 +190,15 @@ class ProcessSampler:
             return {"time": time.time(), "cores": self.cores, "measured": bool(before), "processes": result}
 
     def sample_twice(self, wait=0.5):
-        """A reading with CPU share now, for one-off questions: a first sample, a short wait, a second."""
+        """A reading with CPU share now, for one-off questions: CPU is measured over at least ``wait``
+        seconds, so a reading taken moments before cannot turn it into 0% or 100%."""
         with self._lock:
-            fresh = self._previous is None or self.clock() - self._previous[0] > 10
-        if fresh:
+            since = None if self._previous is None else self.clock() - self._previous[0]
+        if since is None or since > 10:
             self.sample()
-            time.sleep(wait)
+            since = 0
+        if since < wait:
+            self.sleep(wait - since)
         return self.sample()
 
 
@@ -256,7 +259,8 @@ _default_lock = threading.Lock()
 
 
 def default_sampler():
-    """One shared sampler per app, so CPU shares are measured between consecutive readings."""
+    """Mission Control's shared sampler, so CPU shares are measured between its consecutive readings.
+    The Developer agent's list_processes uses a sampler of its own."""
     global _default
     with _default_lock:
         if _default is None:

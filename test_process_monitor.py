@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -57,6 +58,23 @@ class SamplerTests(unittest.TestCase):
         data["rows"] = {7: {**data["rows"][7], "started": 2, "cpu_seconds": 3.0}, 8: data["rows"][8]}
         cpu = {row["pid"]: row["cpu"] for row in sampler.sample()["processes"]}
         self.assertEqual(cpu, {7: None, 8: None})
+
+    def test_a_reading_moments_before_does_not_cut_the_cpu_window_short(self):
+        clock, data, slept = FakeClock(), {}, []
+        def sleep(seconds):
+            slept.append(round(seconds, 6))
+            clock.now += seconds
+        sampler = pm.ProcessSampler(lambda: data["rows"], clock, cores=1, sleep=sleep)
+        data["rows"] = {5: {"name": "busy", "ppid": 1, "cpu_seconds": 10.0, "memory_bytes": 1, "threads": 1, "started": 1}}
+        sampler.sample()  # Mission Control read the list...
+        clock.now += 0.1  # ...a tenth of a second ago.
+        data["rows"] = {5: {**data["rows"][5], "cpu_seconds": 10.25}}
+        reading = sampler.sample_twice(wait=0.5)
+        self.assertEqual(slept, [0.4])
+        self.assertEqual(reading["processes"][0]["cpu"], 50.0)  # 0.25 s of CPU over 0.5 s, not over 0.1 s
+        fresh = pm.ProcessSampler(lambda: data["rows"], clock, cores=1, sleep=sleep)
+        self.assertTrue(fresh.sample_twice(wait=0.5)["measured"])
+        self.assertEqual(slept, [0.4, 0.5])
 
     def test_reads_this_computer_without_private_details(self):
         snapshot = pm.ProcessSampler().sample()
@@ -205,6 +223,18 @@ class DeveloperToolTests(unittest.TestCase):
         with patch.object(pm, "ProcessSampler", side_effect=AssertionError("the list was read")), \
                 self.assertRaisesRegex(ValueError, "stays on this computer"):
             coding_agent._execute_tool(None, "list_processes", {}, None, None, None)
+
+    def test_cpu_is_measured_over_a_window_of_its_own_not_mission_controls(self):
+        pm.default_sampler().sample()  # Mission Control's Processes view read the list just now
+        times = {}
+        def event(item):
+            if item.get("tool") == "list_processes":
+                times[item["type"]] = time.monotonic()
+        with patch.object(pm, "default_sampler", side_effect=AssertionError("Mission Control's sampler")):
+            _, _, history, _ = self.run_task("http://127.0.0.1:11434", "qwen3:8b", [
+                tool_response("list_processes", {}), final_response("Done")], on_event=event)
+        self.assertIn("processes running", history[-2]["content"])
+        self.assertGreaterEqual(times["tool_result"] - times["tool_start"], 0.5)
 
 
 @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
