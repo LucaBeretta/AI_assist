@@ -1,12 +1,21 @@
+import contextlib
+import http.client
+import io
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 import unittest
+from unittest.mock import patch
 
 import coding_agent
 import process_monitor as pm
+from test_agent_support import isolate_agent_data
+from test_coding_agent import final_response, tool_response
+
+REFUSED = "Tool failed: The list of running programs stays on this computer; this model runs elsewhere."
 
 
 class FakeClock:
@@ -101,14 +110,101 @@ class PsTests(unittest.TestCase):
         self.assertIsNone(pm._ps_seconds("soon"))
 
 
+def tool_names(request):
+    return {tool["function"]["name"] for tool in request["tools"]}
+
+
 class DeveloperToolTests(unittest.TestCase):
-    def test_tool_is_read_only_and_offered_while_planning(self):
-        names = [tool["function"]["name"] for tool in coding_agent._tools(planning=True)]
-        self.assertIn("list_processes", names)
-        text = coding_agent._execute_tool(None, "list_processes", {"sort_by": "cpu", "limit": 3}, None, None, None)
-        self.assertIn("processes running", text)
-        with self.assertRaises(ValueError):
-            coding_agent._execute_tool(None, "list_processes", {"name": "x" * 97}, None, None, None)
+    def setUp(self):
+        isolate_agent_data(self)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def run_task(self, host, model, replies, remote=False, plan_first=False, on_event=lambda event: None):
+        """A Developer task against a fake Ollama: the requests it sent, what each internet-gate
+        question said the step sends, the final history, and the gate's cloud-model check."""
+        requests, asked, replies = [], [], iter(replies)
+        def urlopen(request, **options):
+            requests.append(json.loads(request.data))
+            reply = next(replies, None)
+            if reply is None:
+                raise OSError("The fake Ollama has no more replies.")  # fails the task instead of hanging it
+            return io.BytesIO(json.dumps(reply).encode())
+        @contextlib.contextmanager
+        def task(purpose, sends="", **options):
+            asked.append(sends)
+            yield
+        with patch.object(coding_agent.urllib.request, "urlopen", urlopen), \
+                patch.object(coding_agent.network_gate, "task", task), \
+                patch.object(coding_agent.network_gate, "_remote_model", return_value=remote,
+                             side_effect=remote if isinstance(remote, Exception) else None) as check:
+            result = coding_agent.run_agent(host, model, self.root, [{"role": "user", "content": "Why is it slow?"}],
+                                            on_event, lambda action: True, plan_first=plan_first,
+                                            approve_plan=lambda plan: True)
+        return requests, asked, result["messages"], check
+
+    def test_a_model_on_this_computer_reads_the_list_also_while_planning(self):
+        requests, asked, history, check = self.run_task("http://127.0.0.1:11434/", "qwen3:8b", [
+            tool_response("list_processes", {"name": "x" * 97}),
+            tool_response("list_processes", {"sort_by": "cpu", "limit": 3}),
+            final_response("1. Close the busiest app."), final_response("Done")], plan_first=True)
+        self.assertEqual(tool_names(requests[0]), {"list_files", "read_file", "list_processes"})
+        self.assertIn("list_processes", tool_names(requests[3]))
+        results = [message["content"] for message in history if message["role"] == "tool"]
+        self.assertEqual(results[0], "Tool failed: Give an app name of up to 96 characters.")
+        self.assertIn("processes running; top", results[1])
+        check.assert_called_with("http://127.0.0.1:11434", "qwen3:8b")
+        # The internet gate's question names the list only once the conversation holds it.
+        self.assertEqual(asked[:2], ["Your request, the conversation, and the project files and command output "
+                                     "the agent has read."] * 2)
+        self.assertIn("and the list of programs running on this computer", asked[2])
+        self.assertEqual(len(asked), 4)
+
+    def test_models_that_run_elsewhere_are_not_offered_the_list_and_cannot_read_it(self):
+        for host, model in (("http://127.0.0.1:11434", "gpt-oss:120b-cloud"),  # Ollama cloud models
+                            ("http://localhost:11434", "Kimi-K2:1T-CLOUD"),
+                            ("https://ollama.example.com", "qwen3:8b"),  # a remote server
+                            ("http://192.168.1.20:11434", "qwen3:8b")):  # an Ollama on the local network
+            with self.subTest(host=host, model=model), \
+                    patch.object(pm, "ProcessSampler", side_effect=AssertionError("the list was read")):
+                requests, asked, history, check = self.run_task(host, model, [
+                    tool_response("list_processes", {}), final_response("1. Look."), final_response("Done")],
+                    plan_first=True)
+                self.assertEqual(tool_names(requests[0]), {"list_files", "read_file"})
+                self.assertNotIn("list_processes", tool_names(requests[2]))
+                self.assertIn("write_file", tool_names(requests[2]))
+                self.assertEqual([message["content"] for message in history if message["role"] == "tool"], [REFUSED])
+                self.assertEqual(len(asked), 3)
+                self.assertFalse(any("programs running" in text for text in asked))
+                check.assert_not_called()
+
+    def test_a_local_alias_of_a_cloud_model_cannot_read_the_list(self):
+        # The gate's check: an alias of a cloud model, Ollama did not say, or its answer was garbled.
+        for remote in (True, None, http.client.BadStatusLine("garbled")):
+            with self.subTest(remote=remote), \
+                    patch.object(pm, "ProcessSampler", side_effect=AssertionError("the list was read")):
+                _, asked, history, check = self.run_task("http://127.0.0.1:11434", "my-alias", [
+                    tool_response("list_processes", {}), final_response("Done")], remote=remote)
+                check.assert_called_once_with("http://127.0.0.1:11434", "my-alias")
+                self.assertEqual([message["content"] for message in history if message["role"] == "tool"], [REFUSED])
+                self.assertNotIn("programs running", asked[1])
+
+    def test_both_gate_texts_have_italian(self):
+        source = (Path(__file__).parent / "webui" / "static" / "strings.js").read_text(encoding="utf-8")
+        italian = json.loads(source.split("const it = ", 1)[1].split(";\n  const en", 1)[0])
+        listed = [{"role": "tool", "tool_name": "list_processes", "content": "3 processes running; top 1 apps by memory."}]
+        texts = [coding_agent._sends(history) for history in ([], listed)]
+        self.assertNotEqual(texts[0], texts[1])
+        for text in texts:
+            self.assertIn(text, italian)
+
+    def test_outside_a_task_the_tool_is_neither_offered_nor_run(self):
+        self.run_task("http://127.0.0.1:11434", "qwen3:8b", [final_response("Done")])
+        self.assertNotIn("list_processes", [tool["function"]["name"] for tool in coding_agent._tools(planning=True)])
+        with patch.object(pm, "ProcessSampler", side_effect=AssertionError("the list was read")), \
+                self.assertRaisesRegex(ValueError, "stays on this computer"):
+            coding_agent._execute_tool(None, "list_processes", {}, None, None, None)
 
 
 @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")

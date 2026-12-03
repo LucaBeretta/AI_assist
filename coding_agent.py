@@ -35,6 +35,7 @@ from task_checkpoints import CheckpointStore
 from response_metrics import metrics_summary, response_metrics
 import network_gate
 import process_monitor
+from app_core import privacy
 
 
 _MAX_FILE_BYTES = 64000
@@ -163,8 +164,11 @@ BLENDER_TOOLS = [
 
 
 def _tools(planning=False, blender=None):
-    """The tool list for one request: Blender's tools only while it is connected (planning only reads)."""
+    """The tool list for one request: Blender's tools only while it is connected (planning only reads),
+    and list_processes only while the model runs on this computer."""
     tools = _READ_TOOLS if planning else TOOLS
+    if not getattr(_run, "local_ollama", None):
+        tools = [tool for tool in tools if tool["function"]["name"] != "list_processes"]
     if blender:
         tools = tools + (BLENDER_TOOLS[:1] if planning else BLENDER_TOOLS)
     return tools
@@ -659,6 +663,34 @@ def _blender_run(arguments, approve_action, cancel_event):
     return _shorten(text, _MAX_OUTPUT_CHARS, "Blender output shortened.")
 
 
+def _local_ollama(host, model):
+    """(Ollama address, model) when the model runs on this computer, else None: an Ollama on this
+    computer and not an Ollama cloud model, by the same rules as the privacy indicator."""
+    if not isinstance(host, str) or not isinstance(model, str):
+        return None
+    if not privacy.is_local_url(host) or privacy.is_cloud_model(model.strip()):
+        return None
+    parts = urllib.parse.urlsplit(host)
+    return f"{parts.scheme}://{parts.netloc}", model.strip()
+
+
+def _list_processes(arguments):
+    """This computer's running programs, only for a model that runs on this computer."""
+    local = getattr(_run, "local_ollama", None)
+    try:
+        # The internet gate's own check, which also catches a local alias of an Ollama cloud model.
+        remote = network_gate._remote_model(*local) if local else True
+    except http.client.HTTPException:
+        remote = None
+    if remote is not False:
+        raise ValueError("The list of running programs stays on this computer; this model runs elsewhere.")
+    name_filter = arguments.get("name", "")
+    if not isinstance(name_filter, str) or len(name_filter) > 96:
+        raise ValueError("Give an app name of up to 96 characters.")
+    snapshot = process_monitor.default_sampler().sample_twice()
+    return process_monitor.describe(snapshot, arguments.get("sort_by", "memory"), arguments.get("limit", 15), name_filter)
+
+
 def _execute_tool(project, name, arguments, approve_action, cancel_event, on_event):
     if name == "list_files":
         limit = arguments.get("limit", 250)
@@ -674,11 +706,7 @@ def _execute_tool(project, name, arguments, approve_action, cancel_event, on_eve
     if name == "run_command":
         return _run_command(project, arguments, approve_action, cancel_event, on_event)
     if name == "list_processes":
-        name_filter = arguments.get("name", "")
-        if not isinstance(name_filter, str) or len(name_filter) > 96:
-            raise ValueError("Give an app name of up to 96 characters.")
-        snapshot = process_monitor.default_sampler().sample_twice()
-        return process_monitor.describe(snapshot, arguments.get("sort_by", "memory"), arguments.get("limit", 15), name_filter)
+        return _list_processes(arguments)
     if name == "blender_scene":
         try:
             return json.dumps(blender_bridge.scene(), ensure_ascii=False)
@@ -751,9 +779,19 @@ def request_context_usage(history, context_length, planning=False):
     rather than treating saved paths or memory IDs as already-read content.
     """
     messages, _ = _request_messages(history, context_length)
-    fields = {"messages": messages, "tools": _READ_TOOLS if planning else TOOLS}
+    fields = {"messages": messages, "tools": _tools(planning)}
     characters = len(json.dumps(fields, ensure_ascii=False))
     return {"used": (characters * 2 + 6) // 7, "total": context_length}
+
+
+def _sends(history):
+    """What a step sends, for the internet gate's question: the list of running programs only when
+    the conversation holds one."""
+    if any(message.get("role") == "tool" and message.get("tool_name") == "list_processes"
+           and not str(message.get("content", "")).startswith("Tool failed:") for message in history):
+        return ("Your request, the conversation, the project files and command output the agent has read, "
+                "and the list of programs running on this computer.")
+    return "Your request, the conversation, and the project files and command output the agent has read."
 
 
 def _chat(host, model, messages, context_length, cancel_event):
@@ -763,13 +801,12 @@ def _chat(host, model, messages, context_length, cancel_event):
                "keep_alive": getattr(_run, "keep_alive", -1), "options": {"num_ctx": context_length, "num_predict": prediction}}
     request = urllib.request.Request(host.rstrip("/") + "/api/chat", data=json.dumps(payload).encode("utf-8"),
                                      headers={"Content-Type": "application/json"}, method="POST")
+    sends = _sends(messages)
     completed = queue.Queue(maxsize=1)
 
     def request_worker():
         try:
-            with network_gate.task(f"Run a developer agent step with {model}",
-                                   sends="Your request, the conversation, and the project files and command "
-                                         "output the agent has read."), \
+            with network_gate.task(f"Run a developer agent step with {model}", sends=sends), \
                     urllib.request.urlopen(request, timeout=180) as response:
                 data = response.read(_MAX_RESPONSE_BYTES + 1)
             if len(data) > _MAX_RESPONSE_BYTES:
@@ -820,6 +857,8 @@ def run_agent(host, model, project_root, messages, on_event, approve_action,
         raise ValueError("Developer task IDs must be canonical UUIDs.")
     _run.file_limit, _run.context_length = file_limit, context_length
     _run.planning = plan_first
+    # The list of running programs is offered and read only for a model on this computer.
+    _run.local_ollama = _local_ollama(host, model)
     _run.keep_alive = keep_alive
     _run.on_context = on_context
     _run.task_id, _run.project = task_id, project
@@ -842,6 +881,7 @@ def run_agent(host, model, project_root, messages, on_event, approve_action,
                 log.exception("Could not apply checkpoint retention for task %s", task_id)
         _run.file_limit, _run.context_length = _MAX_FILE_BYTES, None
         _run.planning = False
+        _run.local_ollama = None
         _run.keep_alive = -1
         _run.on_context = None
         _run.checkpoint = None

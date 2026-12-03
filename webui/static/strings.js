@@ -725,6 +725,7 @@ window.i18n = (() => {
   "A request for one page of ollama.com. No chats or files are sent.": "Una richiesta per una pagina di ollama.com. Nessuna chat o file viene inviato.",
   "Ollama asks its online registry for this model and downloads it. No chats or files are sent.": "Ollama chiede questo modello al suo registro online e lo scarica. Nessuna chat o file viene inviato.",
   "Your request, the conversation, and the project files and command output the agent has read.": "La tua richiesta, la conversazione, e i file del progetto e i risultati dei comandi letti dall'agente.",
+  "Your request, the conversation, the project files and command output the agent has read, and the list of programs running on this computer.": "La tua richiesta, la conversazione, i file del progetto e i risultati dei comandi letti dall'agente, e l'elenco dei programmi in esecuzione su questo computer.",
   "Your message, conversation, shared notes and attached or pinned context.": "Il tuo messaggio, la conversazione, le note condivise e il contesto allegato o fissato.",
   "Your message and the conversation sent with it.": "Il tuo messaggio e la conversazione inviata con esso.",
   "colibri downloads the model and its engine files from the internet.": "colibri scarica da internet il modello e i file del suo motore.",
