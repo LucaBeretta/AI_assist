@@ -123,6 +123,8 @@ Any single-file GGUF model on Hugging Face can also be downloaded by name in **D
 
 ## Privacy, Compute and local check-ins
 
+See the [privacy guide](PRIVACY.md) for where AI Assist stores data, optional data transfers and deletion steps.
+
 The mandatory internet gate starts before the native UI. External requests show what is sent and why, then require two confirmations. Block is the default, including Enter, Escape and closing the dialog; Allow unlocks after three seconds on the second step. Local Ollama traffic does not prompt. Model downloads, update checks, cloud models and deployment require approval. Settings → Privacy & internet shows the connection log and the Windows engine firewall lock. Firewall changes need explicit confirmation and may require administrator approval. Native engine networking is not covered by the Python audit hook; the firewall lock is Windows-only.
 
 Compute shows local CPU, GPU, RAM and Ollama model readings at most once every five seconds while visible. Unknown metrics stay unavailable. Paired-device records are enrollment metadata, not evidence a peer is online, and are not contacted for telemetry.
