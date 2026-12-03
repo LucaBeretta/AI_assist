@@ -75,8 +75,12 @@ def _read_ps(run=None):
     run = run or (lambda: subprocess.run(
         ["ps", "-axo", "pid=,ppid=,rss=,time=,lstart=,ucomm="], capture_output=True, text=True,
         timeout=10, check=True).stdout)
+    try:
+        output = run()
+    except subprocess.SubprocessError as error:  # ps failed or hung (TimeoutExpired is one too)
+        raise OSError(f"Could not list running programs: {error}") from error
     rows = {}
-    for line in run().splitlines():
+    for line in output.splitlines():
         parts = line.split(None, 9)
         if len(parts) < 10 or not parts[0].isdigit():
             continue

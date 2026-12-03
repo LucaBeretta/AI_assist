@@ -146,6 +146,13 @@ class PsTests(unittest.TestCase):
         self.assertEqual(result[1]["memory_bytes"], 12816 * 1024)
         self.assertIsNone(pm._ps_seconds("soon"))
 
+    def test_a_failing_or_hung_ps_is_an_ordinary_error(self):
+        for error in (subprocess.TimeoutExpired(["ps"], 10), subprocess.CalledProcessError(1, ["ps"])):
+            def run(error=error):
+                raise error
+            with self.subTest(error=type(error).__name__), self.assertRaisesRegex(OSError, "Could not list running programs"):
+                pm._read_ps(run)
+
 
 def tool_names(request):
     return {tool["function"]["name"] for tool in request["tools"]}
@@ -254,6 +261,18 @@ class DeveloperToolTests(unittest.TestCase):
                 tool_response("list_processes", {}), final_response("Done")], on_event=event)
         self.assertIn("processes running", history[-2]["content"])
         self.assertGreaterEqual(times["tool_result"] - times["tool_start"], 0.5)
+
+    def test_a_hung_ps_fails_the_tool_not_the_task(self):
+        real_run = subprocess.run
+        def run(command, **options):
+            if command[:1] == ["ps"]:
+                raise subprocess.TimeoutExpired(command, options.get("timeout"))
+            return real_run(command, **options)
+        with patch.object(pm.platform, "system", return_value="Darwin"), patch.object(pm.subprocess, "run", run):
+            _, _, history, _ = self.run_task("http://127.0.0.1:11434", "qwen3:8b", [
+                tool_response("list_processes", {}), final_response("Done")])
+        self.assertTrue(history[-2]["content"].startswith("Tool failed: Could not list running programs:"))
+        self.assertEqual(history[-1]["content"], "Done")
 
 
 @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
