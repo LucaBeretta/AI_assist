@@ -29,7 +29,9 @@ class ContextTests(unittest.TestCase):
                 {"role": "tool", "tool_name": "run_command", "content": f"Step {step} output\n" + "verified line\n" * 1000}])
         record = self.store.save(record)
         response = {"message": {"content": "done"}}
-        with patch("coding_agent.urllib.request.urlopen", return_value=io.BytesIO(json.dumps(response).encode())) as opened:
+        # The request a task sends with this model on this computer.
+        with patch("coding_agent.urllib.request.urlopen", return_value=io.BytesIO(json.dumps(response).encode())) as opened, \
+                patch.object(coding_agent._run, "local_ollama", ("http://localhost:11434", "fake:7b"), create=True):
             coding_agent._chat("http://localhost:11434", "fake:7b", record["agent_history"], 32768, None)
         payload = json.loads(opened.call_args.args[0].data)
         prompt = {key: payload[key] for key in ("messages", "tools")}

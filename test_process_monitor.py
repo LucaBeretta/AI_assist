@@ -19,6 +19,7 @@ import process_monitor as pm
 from test_agent_support import isolate_agent_data
 from test_coding_agent import final_response, tool_response
 import test_webui_app as fixtures
+from webui.app import estimate_tokens
 
 REFUSED = "Tool failed: The list of running programs stays on this computer; this model runs elsewhere."
 
@@ -185,7 +186,7 @@ class DeveloperToolTests(unittest.TestCase):
         self.root = Path(folder.name)
 
     def run_task(self, host, model, replies, remote=False, plan_first=False, on_event=lambda event: None,
-                 messages=({"role": "user", "content": "Why is it slow?"},)):
+                 messages=({"role": "user", "content": "Why is it slow?"},), on_context=None):
         """A Developer task against a fake Ollama: the requests it sent, what each internet-gate
         question said the step sends, the final history, and the gate's cloud-model check."""
         requests, asked, replies = [], [], iter(replies)
@@ -205,7 +206,7 @@ class DeveloperToolTests(unittest.TestCase):
                              side_effect=remote if isinstance(remote, Exception) else None) as check:
             result = coding_agent.run_agent(host, model, self.root, list(messages),
                                             on_event, lambda action: True, plan_first=plan_first,
-                                            approve_plan=lambda plan: True)
+                                            approve_plan=lambda plan: True, on_context=on_context)
         return requests, asked, result["messages"], check
 
     def test_a_model_on_this_computer_reads_the_list_also_while_planning(self):
@@ -273,6 +274,26 @@ class DeveloperToolTests(unittest.TestCase):
         requests, asked, _, _ = self.run_task("http://127.0.0.1:11434", "qwen3:8b", [final_response("Done")], messages=later)
         self.assertEqual([message["content"] for message in requests[0]["messages"] if message["role"] == "tool"], listed)
         self.assertIn("and the list of programs running on this computer", asked[0])
+
+    def test_the_context_meter_counts_the_tools_each_request_offers(self):
+        sent = {}
+        for host in ("http://127.0.0.1:11434", "http://192.168.1.20:11434"):
+            live = []
+            requests, _, _, _ = self.run_task(host, "qwen3:8b", [final_response("Done")], on_context=live.append)
+            sent[host] = estimate_tokens(json.dumps({key: requests[0][key] for key in ("messages", "tools")},
+                                                    ensure_ascii=False))
+            self.assertEqual(live[0]["used"], sent[host], host)
+        self.assertLess(sent["http://192.168.1.20:11434"], sent["http://127.0.0.1:11434"])
+        # Between tasks the meter counts what a task with a model on this computer sends.
+        idle = coding_agent.request_context_usage([{"role": "user", "content": "Why is it slow?"}], 4096)
+        self.assertEqual(idle["used"], sent["http://127.0.0.1:11434"])
+
+    def test_between_tasks_a_long_history_is_shortened_as_a_task_on_this_computer_shortens_it(self):
+        for size in range(1000, 30000, 200):  # across the point where the history no longer fits
+            history = [{"role": "user", "content": "x" * size}]
+            idle = coding_agent._request_messages(history, 8192)
+            with patch.object(coding_agent._run, "local_ollama", ("http://127.0.0.1:11434", "qwen3:8b"), create=True):
+                self.assertEqual(coding_agent._request_messages(history, 8192), idle, size)
 
     def test_both_gate_texts_have_italian(self):
         source = (Path(__file__).parent / "webui" / "static" / "strings.js").read_text(encoding="utf-8")

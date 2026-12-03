@@ -163,11 +163,11 @@ BLENDER_TOOLS = [
 ]
 
 
-def _tools(planning=False, blender=None):
+def _tools(planning=False, blender=None, programs=None):
     """The tool list for one request: Blender's tools only while it is connected (planning only reads),
-    and list_processes only while the model runs on this computer."""
+    and list_processes only while the model runs on this computer (``programs`` overrides the run's setting)."""
     tools = _READ_TOOLS if planning else TOOLS
-    if not getattr(_run, "local_ollama", None):
+    if not (getattr(_run, "local_ollama", None) if programs is None else programs):
         tools = [tool for tool in tools if tool["function"]["name"] != "list_processes"]
     if blender:
         tools = tools + (BLENDER_TOOLS[:1] if planning else BLENDER_TOOLS)
@@ -749,7 +749,7 @@ def _request_messages(history, context_length, blender=None):
     # A write_file call carries a whole file: allow up to a quarter of the
     # context (8k tokens at 32k) so tool calls are not cut off mid-argument.
     prediction = min(8192, max(256, context_length // 4))
-    budget = max(3000, (context_length - prediction) * 3 - len(json.dumps(_tools(False, blender))) - len(system))
+    budget = max(3000, (context_length - prediction) * 3 - len(json.dumps(_tools(False, blender, programs=True))) - len(system))
     if len(json.dumps(history, ensure_ascii=False)) <= budget:
         return [{"role": "system", "content": system}] + history, prediction
     latest = max((index for index, message in enumerate(history) if message.get("role") == "user"), default=0)
@@ -787,9 +787,11 @@ def request_context_usage(history, context_length, planning=False):
     This includes the engine system prompt, bounded native/tool history and tool
     schemas. Pinned files, notes and summaries count when included in that history,
     rather than treating saved paths or memory IDs as already-read content.
+    Between tasks it counts the tools a task with a model on this computer is offered.
     """
     messages, _ = _request_messages(history, context_length)
-    fields = {"messages": messages, "tools": _tools(planning)}
+    programs = None if getattr(_run, "task_id", None) else True
+    fields = {"messages": messages, "tools": _tools(planning, programs=programs)}
     characters = len(json.dumps(fields, ensure_ascii=False))
     return {"used": (characters * 2 + 6) // 7, "total": context_length}
 
