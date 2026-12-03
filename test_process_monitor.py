@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -155,6 +156,21 @@ class PsTests(unittest.TestCase):
                 raise error
             with self.subTest(error=type(error).__name__), self.assertRaisesRegex(OSError, "Could not list running programs"):
                 pm._read_ps(run)
+
+    def test_a_name_cut_inside_a_character_or_a_local_date_format_keeps_the_list(self):
+        # macOS cuts the kernel's name after 16 bytes, here inside the "à" of "Gestore Attività", and
+        # ps writes lstart in the person's language (Japanese: four words) unless asked for the C locale.
+        script = ("import os, sys\n"
+                  "date = b'Thu Nov 26 06:18:15 2026' if os.environ.get('LC_ALL') == 'C' else b'\\xe6\\x9c\\xa8 11/26 06:18:15 2026'\n"
+                  "for row in (b'    1     0  12816   0:42.71 %s launchd         ',\n"
+                  "            b'  640     1  52224   0:03.20 %s Gestore Attivit\\xc3'):\n"
+                  "    sys.stdout.buffer.write(row % date + b'\\n')\n")
+        real_run = subprocess.run
+        def run(command, **options):  # macOS's bytes through the real decoding and environment
+            return real_run([sys.executable, "-c", script], **options)
+        with patch.dict(os.environ, {"LC_ALL": "ja_JP.UTF-8"}), patch.object(pm.subprocess, "run", run):
+            names = {pid: row["name"] for pid, row in pm._read_ps().items()}
+        self.assertEqual(names, {1: "launchd", 640: "Gestore Attivit"})
 
 
 def tool_names(request):

@@ -69,12 +69,13 @@ def _ps_seconds(value):
 def _read_ps(run=None):
     """macOS and other Unix systems: one quick ps call (rss is in KiB).
 
-    The name is ucomm, the kernel's name for the program file (on macOS its first 16 characters).
-    comm would be the program's first argument, which programs rewrite, for example with user or
-    database names."""
+    The name is ucomm, the kernel's name for the program file (on macOS its first 16 bytes, which can
+    end inside a character: that half is dropped). comm would be the program's first argument, which
+    programs rewrite, for example with user or database names. The C locale keeps lstart's date in
+    five words whatever the person's language."""
     run = run or (lambda: subprocess.run(
-        ["ps", "-axo", "pid=,ppid=,rss=,time=,lstart=,ucomm="], capture_output=True, text=True,
-        timeout=10, check=True).stdout)
+        ["ps", "-axo", "pid=,ppid=,rss=,time=,lstart=,ucomm="], capture_output=True, encoding="utf-8",
+        errors="surrogateescape", env={**os.environ, "LC_ALL": "C"}, timeout=10, check=True).stdout)
     try:
         output = run()
     except subprocess.SubprocessError as error:  # ps failed or hung (TimeoutExpired is one too)
