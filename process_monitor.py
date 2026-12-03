@@ -18,10 +18,12 @@ MAX_PROCESSES = 4000
 MAX_NAME = 96
 
 
-def _clean_name(name, pid):
+def _clean_name(name, pid, path=True):
     # Control characters go first, so a name made only of them becomes "pid N", not a blank.
     name = "".join(c for c in str(name or "") if c.isprintable()).strip()
-    return os.path.basename(name.replace("\\", "/")).strip()[:MAX_NAME] or f"pid {pid}"
+    if path:  # Linux's names are not paths: its kernel threads are called "kworker/0:1H" and the like.
+        name = os.path.basename(name.replace("\\", "/")).strip()
+    return name[:MAX_NAME] or f"pid {pid}"
 
 
 def app_name(name):
@@ -48,7 +50,7 @@ def _read_linux():
         if start < 0 or end < 0 or len(fields) < 22:
             continue
         pid = int(entry)
-        rows[pid] = {"name": _clean_name(raw[start + 1:end], pid), "ppid": int(fields[1]),
+        rows[pid] = {"name": _clean_name(raw[start + 1:end], pid, path=False), "ppid": int(fields[1]),
                      "cpu_seconds": (int(fields[11]) + int(fields[12])) / ticks,
                      "memory_bytes": int(fields[21]) * page, "threads": int(fields[17]),
                      "started": int(fields[19])}
@@ -229,7 +231,9 @@ def group_by_app(processes):
     return list(groups.values())
 
 
-def top_apps(snapshot, by="memory", limit=10, query=""):
+def _matching_apps(snapshot, by, limit, query):
+    """Every app whose name or a process ID contains ``query``, the busiest first. ``by`` and ``limit``
+    are checked here for both callers; the callers apply the limit."""
     if by not in ("memory", "cpu"):
         raise ValueError("Sort by memory or cpu.")
     if type(limit) is not int or not 1 <= limit <= 50:
@@ -240,28 +244,32 @@ def top_apps(snapshot, by="memory", limit=10, query=""):
         groups = [g for g in groups if query in g["name"].lower() or query in map(str, g["pids"])]
     key = "memory_bytes" if by == "memory" else "cpu"
     groups.sort(key=lambda g: (g[key] or 0, g["memory_bytes"]), reverse=True)
-    return groups[:limit]
+    return groups
+
+
+def top_apps(snapshot, by="memory", limit=10, query=""):
+    return _matching_apps(snapshot, by, limit, query)[:limit]
 
 
 def _size(value):
     if not value:
-        return "?"
+        return None
     return f"{value / 2 ** 30:.1f} GB" if value >= 2 ** 30 else f"{value / 2 ** 20:.0f} MB"
 
 
-def describe(snapshot, by="memory", limit=10, query=""):
-    """Plain text for a model: the top apps with CPU and memory, grouped by program."""
-    apps = top_apps(snapshot, by, limit, query)
-    total = len(snapshot["processes"])
-    head = (f"{total} processes running; top {len(apps)} apps by {by}"
-            + (f" matching '{query}'" if query else "") + ". CPU is a share of the whole computer.")
-    if not apps:
-        return head + "\nNo matching apps."
-    lines = [head, "app | processes | CPU % | memory"]
-    for group in apps:
-        cpu = "?" if group["cpu"] is None else f"{group['cpu']:.1f}"
-        lines.append(f"{group['name']} | {group['count']} | {cpu} | {_size(group['memory_bytes'])}")
-    return "\n".join(lines)
+def summary(snapshot, by="memory", limit=10, query=""):
+    """The top apps with CPU and memory, grouped by program, as plain values for the Developer's model:
+    one row per app under ``columns``, and how many apps there are beyond the rows."""
+    query = "".join(c for c in str(query or "") if c.isprintable()).strip()
+    apps = _matching_apps(snapshot, by, limit, query)
+    result = {"processes_running": len(snapshot["processes"]), "sorted_by": by}
+    if query:
+        result["name_filter"] = query
+    rows = [[group["name"], group["count"], group["cpu"], _size(group["memory_bytes"])] for group in apps[:limit]]
+    result.update({"apps_running": len(apps), "apps_listed": len(rows),
+                   "note": "cpu_percent is a share of the whole computer. null means it could not be read (unknown, not 0).",
+                   "columns": ["name", "processes", "cpu_percent", "memory"], "apps": rows})
+    return result
 
 
 _default = None
