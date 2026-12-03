@@ -133,11 +133,12 @@
     </aside>
 
     <main class="main">
-      <section id="welcome-view" class="view welcome" aria-labelledby="welcome-title" hidden>
+      <section id="welcome-view" class="view welcome" aria-labelledby="welcome-title" aria-describedby="welcome-ai-notice" hidden>
         <div class="welcome-content">
           <span class="brand-name"><span data-i18n="◇ AI Assist"></span></span>
           <h1 id="welcome-title"><span data-i18n="Your first local conversation"></span></h1>
-          <p class="welcome-lead"><span data-i18n="Choose a model that fits this computer. Your conversations stay here."></span></p>
+          <p id="welcome-ai-notice" class="ai-notice" data-i18n="You are interacting with an AI system. Verify its outputs before using them."></p>
+          <p class="welcome-lead"><span data-i18n="Choose a local model that fits this computer."></span></p>
           <section class="side-group"><h2><span data-i18n="This computer"></span></h2><p id="welcome-hardware" class="mono"><span data-i18n="Reading hardware…"></span></p></section>
           <section id="welcome-character" class="side-group" hidden><h2 data-i18n="Your 3D character"></h2>
             <p class="setting-hint" data-i18n="Make a character that looks like you. Blender builds it on this computer; nothing goes online."></p>
@@ -224,6 +225,7 @@
           <button id="keep-interrupted" class="btn" type="button"><span data-i18n="Keep it"></span></button>
           <button id="discard-interrupted" class="btn ghost" type="button"><span data-i18n="Discard"></span></button>
         </div>
+        <p id="chat-ai-notice" class="ai-notice" data-i18n="You are interacting with an AI system. Verify its outputs before using them."></p>
         <form id="composer" class="composer">
           <div id="edit-hint" class="edit-hint" hidden>
             <span><span data-i18n="Editing a message — sending creates a new version; the old one stays."></span></span>
@@ -231,7 +233,7 @@
           </div>
           <div id="attachments" class="chips" hidden></div>
           <label class="sr-only" for="prompt"><span data-i18n="Message"></span></label>
-          <textarea id="prompt" rows="2" required placeholder="Reply to AI Assist…" data-i18n-placeholder="Reply to AI Assist…"></textarea>
+          <textarea id="prompt" rows="2" required aria-describedby="chat-ai-notice" placeholder="Reply to AI Assist…" data-i18n-placeholder="Reply to AI Assist…"></textarea>
           <div id="saved-prompt-menu" class="prompt-menu" role="listbox" aria-label="Saved prompts" hidden data-i18n-aria-label="Saved prompts"></div>
           <div class="composer-bar">
             <button id="attach" class="icon-btn bordered" type="button" aria-label="Attach files" title="Attach files (or paste / drop them)" data-i18n-aria-label="Attach files" data-i18n-title="Attach files (or paste / drop them)">
@@ -269,7 +271,7 @@
             </button>
           </div>
         </form>
-        <span class="footnote"><span id="footnote" data-i18n="Everything runs on this computer. Answers can be wrong."></span></span>
+        <span class="footnote"><span id="footnote" data-i18n="Prompts go to the selected model. Remote and cloud models process them off this computer."></span></span>
       </div>
       </div>
 
@@ -291,9 +293,10 @@
               </div>
             </section>
             <div class="composer-wrap">
+              <p id="dev-ai-notice" class="ai-notice" data-i18n="You are interacting with an AI system. Verify its outputs before using them."></p>
               <form id="dev-form" class="composer">
                 <label class="sr-only" for="dev-task"><span data-i18n="Task"></span></label>
-                <textarea id="dev-task" rows="2" placeholder="Describe the task…  (Ctrl+Enter to run)" data-i18n-placeholder="Describe the task…  (Ctrl+Enter to run)"></textarea>
+                <textarea id="dev-task" rows="2" aria-describedby="dev-ai-notice" placeholder="Describe the task…  (Ctrl+Enter to run)" data-i18n-placeholder="Describe the task…  (Ctrl+Enter to run)"></textarea>
                 <div class="composer-bar">
                   <label class="toggle" title="The agent first reads and proposes a numbered plan; nothing changes until you approve it" data-i18n-title="The agent first reads and proposes a numbered plan; nothing changes until you approve it">
                     <input id="dev-plan" type="checkbox" checked><span><span data-i18n="Plan first"></span></span>
@@ -454,12 +457,14 @@
           <div id="generate-wan-panel" class="generate-page" hidden>
             <form id="photo-video-form" class="generate-panel" aria-labelledby="photo-video-title">
               <h2 id="photo-video-title" data-i18n="Photo to video"></h2>
+              <p id="photo-video-ai-notice" class="ai-notice" data-i18n="You are interacting with an AI system. Verify its outputs before using them."></p>
+              <p id="photo-video-disclosure" class="ai-notice" data-i18n="If you share realistic AI-generated or altered media that could be mistaken for authentic, clearly disclose the use of AI. Keep existing provenance information."></p>
               <p class="setting-hint" data-i18n="Requires local ComfyUI and Wan 2.2 TI2V 5B."></p>
               <label class="field"><span data-i18n="Photo (JPEG or PNG, up to 10 MB)"></span>
                 <input id="photo-video-image" type="file" accept="image/jpeg,image/png" required>
               </label>
               <label class="field"><span data-i18n="What should move?"></span>
-                <textarea id="photo-video-prompt" rows="4" maxlength="2000" required></textarea>
+                <textarea id="photo-video-prompt" rows="4" maxlength="2000" aria-describedby="photo-video-ai-notice photo-video-disclosure" required></textarea>
               </label>
               <label class="field"><span data-i18n="Video orientation"></span>
                 <select id="photo-video-orientation">
@@ -482,10 +487,12 @@
           <div id="generate-infinite-panel" class="generate-page" hidden>
             <form id="infinite-form" class="generate-panel" aria-labelledby="infinite-title">
               <h2 id="infinite-title" data-i18n="Pictures and sound with Infinite"></h2>
-              <p class="setting-hint" data-i18n="Describe a moving picture, with or without music. A model on this computer writes it as an Infinite patch, and the free Infinite app makes the clip."></p>
+              <p id="infinite-ai-notice" class="ai-notice" data-i18n="You are interacting with an AI system. Verify its outputs before using them."></p>
+              <p id="infinite-disclosure" class="ai-notice" data-i18n="If you share realistic AI-generated or altered media that could be mistaken for authentic, clearly disclose the use of AI. Keep existing provenance information."></p>
+              <p class="setting-hint" data-i18n="The selected Ollama model writes an Infinite patch. The Infinite app renders the clip on this computer."></p>
               <p id="infinite-missing" class="setting-hint" hidden data-i18n="Infinite is not installed on this computer. Install it for free from github.com/n1m21n/Infinite, then try again."></p>
               <label class="field"><span data-i18n="What should it look and sound like?"></span>
-                <textarea id="infinite-prompt" rows="4" maxlength="1500" required></textarea>
+                <textarea id="infinite-prompt" rows="4" maxlength="1500" aria-describedby="infinite-ai-notice infinite-disclosure" required></textarea>
               </label>
               <label class="field"><span data-i18n="Model"></span>
                 <select id="infinite-model"></select>
@@ -511,7 +518,7 @@
                 <video id="infinite-preview" class="photo-video-preview" aria-labelledby="infinite-preview-title" controls playsinline loop hidden></video>
               </div>
               <div id="infinite-actions" class="model-actions" hidden>
-                <button id="infinite-save" class="btn primary" type="button" data-i18n="Save clip"></button>
+                <button id="infinite-save" class="btn primary" type="button" aria-describedby="infinite-disclosure" data-i18n="Save clip"></button>
                 <button id="infinite-save-patch" class="btn" type="button" data-i18n="Save patch"></button>
               </div>
               <p id="infinite-credit" class="setting-hint" hidden></p>
@@ -597,7 +604,7 @@
           <button id="web-reading" class="icon-btn" type="button" aria-pressed="false" aria-label="Reading view" title="Reading view: the main text only" data-i18n-aria-label="Reading view" data-i18n-title="Reading view: the main text only" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3zM21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"></path></svg>
           </button>
-          <button id="web-ask" class="btn small-btn" type="button" title="Open this page in a new chat with the AI on this computer" data-i18n-title="Open this page in a new chat with the AI on this computer" disabled>
+          <button id="web-ask" class="btn small-btn" type="button" title="Attach this page to a new chat" data-i18n-title="Attach this page to a new chat" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"></path></svg><span data-i18n="Ask AI"></span>
           </button>
         </form>
@@ -614,7 +621,7 @@
               <li data-i18n="Each new site asks first, in the same internet popup as the rest of the app."></li>
               <li data-i18n="Type an address, or words to search Wikipedia. General search engines block readers without scripts like this one."></li>
               <li data-i18n="Pages open as plain text and pictures: no scripts, cookies, trackers or ads. Sites that need them will not work here."></li>
-              <li data-i18n="Ask AI hands the page to the AI on this computer. Nothing is saved, and closing every tab ends the site approvals."></li>
+              <li data-i18n="Ask AI attaches the page text to a new chat. Review the attachment and selected model before sending."></li>
             </ul>
           </div>
           <div id="web-error" class="web-error" hidden>

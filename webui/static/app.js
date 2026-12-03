@@ -591,6 +591,7 @@ window.app = (() => {
 
   // The status bar polls the engine, so it learns the loaded context after the chat was opened.
   function syncContext(value) {
+    updateFootnote();  // the status says where the model runs
     if (!value || value.chat_id !== selected || !value.context_total) return;
     const used = value.context_used || 0, total = value.context_total;
     element("context-usage").textContent = `${tokens(used)} / ${tokens(total)}`;
@@ -695,8 +696,13 @@ window.app = (() => {
       note.removeAttribute?.("data-i18n");
       note.textContent = t("Runs on {v0}, over your home network. Answers can be wrong.", {v0: computer});
     } else {
-      note.setAttribute?.("data-i18n", "Everything runs on this computer. Answers can be wrong.");
-      note.textContent = t("Everything runs on this computer. Answers can be wrong.");
+      // Claim "this computer" only once the status bar reports that this model runs here.
+      const name = modelChoice().name;
+      const local = window.workspaceui?.modelPlace?.(name) === "local only" && !/[-:]cloud$/i.test(name);
+      const message = local ? "Everything runs on this computer. Answers can be wrong."
+        : "Prompts go to the selected model. Remote and cloud models process them off this computer.";
+      note.setAttribute?.("data-i18n", message);
+      note.textContent = t(message);
     }
   }
   async function addSharedComputers(previous) {

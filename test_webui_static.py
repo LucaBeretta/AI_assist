@@ -322,7 +322,14 @@ class StaticTests(unittest.TestCase):
         assert.equal(elements.get('footnote').textContent,'Runs on 192.168.1.20, over your home network. Answers can be wrong.');
         elements.get('model').value='fake:7b';
         await elements.get('model').listeners.change();
+        // Until the status bar says where the model runs, the line makes no claim about this computer.
+        assert.equal(elements.get('footnote').textContent,'Prompts go to the selected model. Remote and cloud models process them off this computer.');
+        window.workspaceui={modelPlace:name=>name==='fake:7b'?'local only':null};
+        window.app.syncContext({});
         assert.equal(elements.get('footnote').textContent,'Everything runs on this computer. Answers can be wrong.');
+        window.workspaceui={modelPlace:()=>'remote server'};
+        window.app.syncContext({});
+        assert.equal(elements.get('footnote').textContent,'Prompts go to the selected model. Remote and cloud models process them off this computer.');
         ''')
 
     @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
@@ -916,14 +923,14 @@ class StaticTests(unittest.TestCase):
         assert.equal(elements.get('internet-dialog').open,false);
         ''')
 
-    def test_every_authored_translation_id_exists_and_forms_are_not_nested(self):
+    def test_static_markup_has_translations_valid_forms_and_accessible_ai_notices(self):
         root = Path(__file__).parent / "webui" / "static"
         source = (root / "strings.js").read_text(encoding="utf-8")
         def unique(pairs):
             self.assertEqual(len(pairs), len(dict(pairs)), "Translation IDs must be unique")
             return dict(pairs)
         messages = json.loads(source.split("const it = ", 1)[1].split(";\n  const en", 1)[0], object_pairs_hook=unique)
-        ids, missing, nested = set(), [], []
+        ids, missing, nested = {}, [], []
         class Page(HTMLParser):
             form = False
             def handle_starttag(self, tag, attrs):
@@ -931,7 +938,7 @@ class StaticTests(unittest.TestCase):
                     if key == "id":
                         if value in ids:
                             nested.append("Duplicate ID: " + value)
-                        ids.add(value)
+                        ids[value] = dict(attrs)
                     if key.startswith("data-i18n") and value not in messages:
                         missing.append(value)
                 if tag == "form":
@@ -942,6 +949,21 @@ class StaticTests(unittest.TestCase):
                 if tag == "form":
                     self.form = False
         Page().feed((root / "index.html").read_text(encoding="utf-8"))
+        descriptions = {
+            "welcome-view": "welcome-ai-notice",
+            "prompt": "chat-ai-notice",
+            "dev-task": "dev-ai-notice",
+            "photo-video-prompt": "photo-video-ai-notice photo-video-disclosure",
+            "infinite-prompt": "infinite-ai-notice infinite-disclosure",
+            "infinite-save": "infinite-disclosure",
+        }
+        for control, expected in descriptions.items():
+            with self.subTest(control=control):
+                self.assertEqual(ids[control].get("aria-describedby"), expected)
+                for notice in expected.split():
+                    self.assertNotIn("hidden", ids[notice])
+                    message = ids[notice]["data-i18n"]
+                    self.assertNotEqual(messages[message], message)
         ids.clear()
         Page().feed((root / "compute-window.html").read_text(encoding="utf-8"))
         self.assertEqual(missing, [])

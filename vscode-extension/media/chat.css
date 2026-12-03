@@ -87,6 +87,7 @@ button { cursor: pointer; }
 .approval-actions button:hover { filter: brightness(1.12); }
 .approval-actions button:disabled { opacity: .55; cursor: default; }
 .composer-wrap { padding: 8px 12px 12px; border-top: 1px solid var(--border); background: var(--surface); }
+.ai-notice { margin: 0 2px 8px; color: var(--foreground); font-size: 12px; line-height: 1.45; }
 .composer { padding: 8px 9px 7px; border: 1px solid var(--border); border-radius: 11px; background: var(--input); transition: border-color .15s; }
 .composer:focus-within { border-color: var(--focus); }
 .composer textarea { display: block; width: 100%; min-height: 31px; max-height: 150px; resize: none; padding: 5px 4px 7px; border: 0; outline: 0; background: transparent; font-size: 12px; line-height: 1.5; }
