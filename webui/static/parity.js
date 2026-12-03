@@ -14,10 +14,14 @@ window.parityui = (() => {
     el("install-update").hidden = el("hourly-install").hidden = !available;
   }
   function outputFor(operation) { return updateOperations.includes(operation) ? "update-result" : operation === "deploy" ? "deploy-output" : "colibri-output"; }
+  let catalogOnline = false;
+  const colibriDownloads = [];
+  const colibriBusy = () => [...jobs.keys()].some(name => name.startsWith("colibri_"));
   function updateControls() {
-    const busy = [...jobs.keys()].some(name => name.startsWith("colibri_") && name !== "colibri_catalog");
-    for (const id of ["colibri-start", "colibri-stop", "colibri-install", "colibri-apply-context", "colibri-browse"]) el(id).disabled = busy;
-    el("colibri-cancel").disabled = !busy;
+    const busy = colibriBusy();
+    for (const id of ["colibri-start", "colibri-stop", "colibri-catalog", "colibri-web-catalog", "colibri-apply-context", "colibri-browse"]) el(id).disabled = busy;
+    for (const [button, available] of colibriDownloads) button.disabled = busy || !available;
+    el("colibri-cancel").disabled = !busy || jobs.has("colibri_catalog") || jobs.has("colibri_web_catalog");
     const updating = updateOperations.some(name => jobs.has(name));
     for (const id of ["check-updates", "install-update", "rollback-update", "restart-update", "hourly-install", "hourly-check-updates"]) el(id).disabled = updating;
     el("cancel-update").hidden = !jobs.has("install_update") || jobs.get("install_update").cancellable === false;
@@ -49,16 +53,57 @@ window.parityui = (() => {
     } catch (failure) { return node("span", label || String(url)); }
   }
   function renderCatalog() {
-    const selected = el("colibri-model").value;
-    el("colibri-model").replaceChildren(...catalog.map(row => {
-      const option = node("option", row.name); option.value = row.id; option.disabled = !row.fits || row.kind !== "text"; return option;
+    const list = el("colibri-results");
+    const query = el("colibri-filter").value.trim().toLowerCase();
+    el("colibri-filter-row").hidden = !catalog?.length;
+    colibriDownloads.length = 0;
+    const rows = (catalog || []).filter(row => [row.name, row.id, row.family, row.summary, row.publisher]
+      .some(value => value?.toLowerCase().includes(query)));
+    if (catalog?.length && !rows.length) {
+      list.replaceChildren(node("p", t("No Colibri models matched that search."), "setting-hint"));
+      return;
+    }
+    list.replaceChildren(...rows.map(row => {
+      const card = node("article", null, "model-card");
+      if (catalogOnline) {
+        card.append(node("h3", row.name, "model-name"));
+        if (row.publisher) card.append(node("p", row.publisher, "setting-hint"));
+        return card;
+      }
+      const head = node("div", null, "model-card-head");
+      const chat = row.kind === "text";
+      const available = chat && row.fits;
+      const fit = !chat ? "Other model type" : !row.fits ? "Unavailable on this computer" :
+        row.recommended ? "Recommended for this computer" : "Fits this computer";
+      head.append(node("h3", row.name, "model-name"), node("span", t(fit), available ? "pill ok" : "pill warn"));
+      card.append(head);
+      if (row.summary) card.append(node("p", row.summary, "model-purpose"));
+      card.append(node("p", t("{v0} GB download · {v1} GB RAM minimum",
+        {v0: row.download_gb ?? "?", v1: row.ram_min_gb ?? "?"}), "setting-hint"));
+      if (row.reason) card.append(node("p", row.reason, "setting-hint"));
+      if (row.license_note) card.append(node("p", row.license_note, "setting-hint"));
+      const actions = node("div", null, "model-card-foot");
+      const button = node("button", t("Install and start"), "btn primary");
+      button.type = "button";
+      button.disabled = colibriBusy() || !available;
+      button.setAttribute("aria-label", t("Install and start {v0}", {v0: row.name}));
+      button.addEventListener("click", () => {
+        if (!available || colibriBusy() || el("colibri-context").reportValidity?.() === false) return;
+        return start("install_colibri", [row.id, Number(el("colibri-context").value) || 0], "colibri_install");
+      });
+      colibriDownloads.push([button, available]);
+      actions.append(button);
+      card.append(actions);
+      return card;
     }));
-    el("colibri-model").value = catalog.some(row => row.id === selected && row.fits) ? selected : catalog.find(row => row.fits && row.kind === "text")?.id || "";
-    modelDetails();
   }
-  function modelDetails() {
-    const row = catalog.find(item => item.id === el("colibri-model").value);
-    el("colibri-model-details").textContent = row ? t("Download {v0} GB · RAM {v1} GB minimum · {v2}", {v0: row.download_gb ?? "?", v1: row.ram_min_gb ?? "?", v2: row.reason || row.summary || ""}) : t("Choose a supported model from the catalog.");
+  function updateColibriFolder(folder) {
+    const field = el("colibri-folder");
+    if (field.value === folder) return;
+    field.value = folder;
+    catalog = null;
+    el("colibri-filter").value = "";
+    renderCatalog();
   }
   function onEvent(event) {
     if (!["job_progress", "job_done", "job_error", "job_stopped"].includes(event.type)) return false;
@@ -94,8 +139,12 @@ window.parityui = (() => {
       el("rollback-update").hidden = !event.result.can_rollback;
       output.textContent = t(event.operation === "install_update" ? "Update installed." : "Previous version restored.");
       if (event.result.command) output.append(node("p", t("Before restarting, run this command:"), "setting-hint"), node("code", event.result.command));
-    } else if (event.operation === "colibri_catalog") {
-      catalog = event.result.models || []; renderCatalog(); output.textContent = t("Catalog ready.");
+    } else if (event.operation === "colibri_catalog" || event.operation === "colibri_web_catalog") {
+      catalogOnline = event.operation === "colibri_web_catalog";
+      catalog = event.result.models || [];
+      el("colibri-filter").value = "";
+      renderCatalog();
+      output.textContent = t(catalogOnline ? "Online Colibri catalog. Check compatibility to find in-app downloads." : "Catalog ready.");
     } else if (event.operation.startsWith("colibri_")) {
       output.textContent = t("Operation finished."); el("colibri-progress").hidden = true; window.app?.refreshModels();
     } else if (event.operation === "deploy") output.textContent += "\n" + t("Deployment finished.");
@@ -125,7 +174,7 @@ window.parityui = (() => {
   }
   function renderColibriState() {
     if (!colibriState) return;
-    el("colibri-folder").value = colibriState.folder || "";
+    updateColibriFolder(colibriState.folder || "");
     el("colibri-state").textContent = t(colibriState.state || "offline") + (colibriState.context_length ? " · " + t("Context length") + ": " + colibriState.context_length : "");
     renderReviewerChoices();
   }
@@ -193,14 +242,22 @@ window.parityui = (() => {
     catch (error) { el("shortcut-result").textContent = error.message; }
   });
   el("colibri-browse").addEventListener("click", async () => {
-    try { const chosen = await call("choose_folder"); if (!chosen.cancelled) { await call("set_colibri_folder", chosen.path); el("colibri-folder").value = chosen.path; } }
+    try {
+      const chosen = await call("choose_folder");
+      if (!chosen.cancelled) {
+        const result = await call("set_colibri_folder", chosen.path);
+        colibriState = {...colibriState, folder: result.folder};
+        updateColibriFolder(result.folder);
+        el("colibri-output").textContent = "";
+      }
+    }
     catch (failure) { el("colibri-output").textContent = failure.message; }
   });
   el("colibri-catalog").addEventListener("click", () => start("colibri_catalog", [], "colibri_catalog"));
+  el("colibri-web-catalog").addEventListener("click", () => start("colibri_web_catalog", [], "colibri_web_catalog"));
   el("colibri-start").addEventListener("click", () => start("start_colibri", [], "colibri_start"));
   el("colibri-stop").addEventListener("click", () => start("stop_colibri", [], "colibri_stop"));
-  el("colibri-model").addEventListener("change", modelDetails);
-  el("colibri-install-form").addEventListener("submit", event => { event.preventDefault(); if (el("colibri-model").value) start("install_colibri", [el("colibri-model").value, Number(el("colibri-context").value) || 0], "colibri_install"); });
+  el("colibri-filter").addEventListener("input", renderCatalog);
   el("colibri-apply-context").addEventListener("click", () => start("set_colibri_context", [Number(el("colibri-context").value) || 0], "colibri_context"));
   el("colibri-cancel").addEventListener("click", () => { for (const name of jobs.keys()) if (name.startsWith("colibri_")) cancel(name); });
   el("deploy-open").addEventListener("click", () => { el("deploy-folder").value = el("dev-project").value; el("deploy-confirm").checked = false; show("deploy-dialog"); });
@@ -211,7 +268,7 @@ window.parityui = (() => {
     if (!el("deploy-confirm").checked) { el("deploy-output").textContent = t("Confirm the upload before deploying."); return; }
     start("deploy_vercel", [el("deploy-folder").value, el("deploy-project").value, el("deploy-scope").value, el("deploy-domain").value], "deploy");
   });
-  window.addEventListener("languagechange", () => { modelDetails(); renderColibriState(); });
+  window.addEventListener("languagechange", () => { renderCatalog(); renderColibriState(); });
   updateControls();
   return {onEvent, onState, openSettings, openFeedback};
 })();

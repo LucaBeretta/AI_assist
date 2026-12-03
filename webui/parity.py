@@ -17,6 +17,7 @@ from developer_tools import fetch_model_capabilities
 from feedback import feedback_prompt
 from update_checker import check_update
 import vercel_deploy
+import model_library
 import network_gate
 from webui.api_utils import json_method
 from webui.local_files import write_utf8
@@ -190,6 +191,9 @@ class ParityApi:
             raise ValueError("Stop the active Colibri operation or quality review first.")
         if any(item["record"].get("backend", item["record"]["environment"]["backend"]) == "Colibri" for item in self._chats.active_streams()):
             raise ValueError("Stop Colibri chat streams before changing the server or model.")
+        # A catalog check reads the Colibri folder; keep the folder and server as they are until it ends.
+        if self._jobs.busy("colibri-catalog"):
+            raise ValueError("Wait for the Colibri catalog to finish.")
 
     @json_method
     def set_colibri_folder(self, folder):
@@ -203,12 +207,22 @@ class ParityApi:
     @json_method
     def colibri_catalog(self):
         with self._lock:
+            if self._jobs.busy("colibri"):
+                raise ValueError("Stop the active Colibri operation first.")
             service = self._colibri
             folder = service.folder()
             if not folder:
                 raise ValueError("Choose an installed Colibri folder first.")
             return self._jobs.start("colibri_catalog", lambda progress, cancel: {
                 "models": launcher.recommendations(folder), "status": service.availability()}, key="colibri-catalog")
+
+    @json_method
+    def colibri_web_catalog(self):
+        with self._lock:
+            if self._jobs.busy("colibri"):
+                raise ValueError("Stop the active Colibri operation first.")
+            return self._jobs.start("colibri_web_catalog", lambda progress, cancel: {
+                "models": model_library.fetch_colibri_website_models()}, key="colibri-catalog")
 
     @json_method
     def start_colibri(self):

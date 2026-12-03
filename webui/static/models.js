@@ -14,6 +14,12 @@ window.modelsui = (() => {
   const abilityLabels = {vision: "reads pictures", tools: "can use tools (needed by Developer)", thinking: "thinks before answering"};
   let loaded = {};
   const finishedPulls = new Set();
+  let marketProvider = "Ollama";
+  let marketModels = [];
+  let marketTags = [];
+  let readingVersions = false;
+  const marketCapabilities = {vision: "Vision", tools: "Tools", thinking: "Thinking", embedding: "Embedding",
+                              cloud: "Cloud", completion: "Completion", rerank: "Reranking"};
 
   async function call(method, ...args) {
     const result = await window.pywebview.api[method](...args);
@@ -37,6 +43,103 @@ window.modelsui = (() => {
   // Download sizes in decimal gigabytes, as ollama.com and Hugging Face list them.
   function downloadGb(bytes) { return Number.isFinite(bytes) ? (bytes / 1000 ** 3).toFixed(bytes >= 10 * 1000 ** 3 ? 0 : 1) + " GB" : "?"; }
   function note(text) { element("models-status").textContent = text; }
+
+  function openCatalog(url) {
+    window.app.showView("web");
+    window.webbrowser.open(url);
+  }
+
+  function showProvider(provider) {
+    marketProvider = provider;
+    const ollama = provider === "Ollama";
+    element("market-ollama").setAttribute("aria-pressed", String(ollama));
+    element("market-colibri").setAttribute("aria-pressed", String(!ollama));
+    element("market-ollama-panel").hidden = !ollama;
+    element("colibri-panel").hidden = ollama;
+    renderPullOther();
+  }
+
+  function renderMarket() {
+    element("market-ollama-results").replaceChildren(...marketModels.map(model => {
+      const card = node("article", "model-card");
+      const title = node("h3", "model-name mono", model.name);
+      const labels = node("div", "market-labels");
+      for (const key of model.capabilities || []) {
+        if (marketCapabilities[key]) labels.append(node("span", "pill", t(marketCapabilities[key])));
+      }
+      card.append(title, labels, node("p", "model-purpose", model.description));
+      const actions = node("div", "model-card-foot");
+      const versions = btn(t("Download versions"), "btn", () => showVersions(model.name));
+      versions.setAttribute("aria-label", t("Download versions for {v0}", {v0: model.name}));
+      actions.append(versions);
+      card.append(actions);
+      return card;
+    }));
+  }
+
+  async function searchMarket() {
+    const button = element("market-search");
+    if (button.disabled) return;
+    button.disabled = true;
+    const status = element("market-ollama-status");
+    status.textContent = t("Reading Ollama’s catalog…");
+    try {
+      const result = await call("search_ollama_market", element("market-query").value.trim());
+      marketModels = result.models;
+      renderMarket();
+      status.textContent = marketModels.length ? "" : t("No Ollama models matched that search.");
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function showVersions(name) {
+    if (readingVersions) return;
+    readingVersions = true;
+    marketTags = [];
+    const detail = element("market-variants");
+    detail.hidden = false;
+    const title = element("market-model-name");
+    title.textContent = name;
+    detail.scrollIntoView?.({block: "nearest"});
+    const status = element("market-versions-status");
+    const variants = element("market-variant");
+    status.textContent = t("Reading download versions…");
+    renderMarketDownload();
+    renderPullOther();
+    try {
+      const result = await call("ollama_market_variants", name);
+      marketTags = result.variants;
+      variants.replaceChildren(...marketTags.map(tag => {
+        const option = node("option", "", `${tag.name} · ${tag.size}`);
+        option.value = tag.name;
+        return option;
+      }));
+      variants.value = marketTags[0]?.name || "";
+      status.textContent = "";
+      renderMarketDownload();
+      renderPullOther();
+      if (marketProvider === "Ollama" && element("models-view").hidden === false) variants.focus?.();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      readingVersions = false;
+    }
+  }
+
+  const marketHasPull = () => pull && marketTags.some(tag => tag.name === pull.model);
+
+  function renderMarketDownload() {
+    const name = element("market-variant").value;
+    const isInstalled = installed.includes(name);
+    const button = element("market-download");
+    element("market-variant-controls").hidden = !marketTags.length;
+    button.textContent = t(isInstalled ? "Use in chat" : "Download");
+    button.disabled = !name || (Boolean(pull) && !isInstalled);
+    element("market-progress").replaceChildren(...(marketHasPull() ? [progress()] : []));
+  }
 
   // ---------- hardware ----------
   function renderHardware(hw) {
@@ -160,6 +263,7 @@ window.modelsui = (() => {
   function progress() {
     const wrap = node("span", "pull-progress");
     const bar = node("progress");
+    bar.setAttribute("aria-label", t("Download progress"));
     bar.max = pull.total || 1;
     bar.value = pull.completed || 0;
     const pct = pull.total ? Math.floor(pull.completed / pull.total * 100) + "%" : "";
@@ -185,12 +289,13 @@ window.modelsui = (() => {
 
   function renderPullOther() {
     const box = element("pull-other-progress");
-    if (pull && !(advice?.recommendations || []).some(card => card.name === pull.model)) box.replaceChildren(node("span", "mono", pull.model + " "), progress());
+    if (pull && !(marketProvider === "Ollama" && marketHasPull()) &&
+        !(advice?.recommendations || []).some(card => card.name === pull.model)) box.replaceChildren(node("span", "mono", pull.model + " "), progress());
     else box.replaceChildren();
     element("pull-other-button").disabled = Boolean(pull);
   }
 
-  function renderAll() { renderInstalled(); renderRecommendations(); renderPullOther(); }
+  function renderAll() { renderInstalled(); renderRecommendations(); renderMarketDownload(); renderPullOther(); }
 
   function onEvent(event) {
     if (["pull_done", "pull_stopped", "pull_error"].includes(event.type)) {
@@ -201,7 +306,7 @@ window.modelsui = (() => {
       case "pull_progress":
         if (!pull || pull.id !== event.pull_id) pull = {id: event.pull_id, model: event.model};
         Object.assign(pull, {completed: event.completed || 0, total: event.total || 0, status: event.status});
-        renderRecommendations(); renderPullOther();
+        renderRecommendations(); renderMarketDownload(); renderPullOther();
         return true;
       case "pull_done": pull = null; abilities.delete(event.model); note(t("{v0} downloaded.", {v0: event.model})); renderAll(); refresh(); return true;
       case "pull_stopped": pull = null; note(t("Download stopped.")); renderAll(); return true;
@@ -240,6 +345,7 @@ window.modelsui = (() => {
     } catch (error) { installed = []; ollamaError = error.message; }
     if (ollamaError) note(window.i18n?.gate?.(ollamaError) || ollamaError);
     renderInstalled();
+    renderMarketDownload();
     await paired;
   }
 
@@ -262,9 +368,19 @@ window.modelsui = (() => {
     const name = element("pull-other-name").value.trim();
     if (name) start(name);
   });
+  element("market-ollama").addEventListener("click", () => showProvider("Ollama"));
+  element("market-colibri").addEventListener("click", () => showProvider("Colibri"));
+  element("market-source").addEventListener("click", () => openCatalog(marketProvider === "Ollama"
+    ? "https://ollama.com/search" : "https://justvugg.github.io/colibri/#models"));
+  element("market-ollama-form").addEventListener("submit", event => { event.preventDefault(); return searchMarket(); });
+  element("market-variant").addEventListener("change", renderMarketDownload);
+  element("market-download").addEventListener("click", () => {
+    const name = element("market-variant").value;
+    if (marketTags.some(tag => tag.name === name)) return installed.includes(name) ? use(name) : start(name);
+  });
   element("models-check-online").addEventListener("click", () => { advice = null; refresh(); loadAdvice(true); });
   // The one "Refresh models" button also refreshes this screen when it is open.
   element("refresh")?.addEventListener("click", () => { if (!element("models-view").hidden) onShow(); });
-  window.addEventListener("languagechange", () => { if (!element("models-view").hidden) { renderHardware(advice?.hardware); renderAll(); } });
+  window.addEventListener("languagechange", () => { if (!element("models-view").hidden) { renderHardware(advice?.hardware); renderMarket(); renderAll(); } });
   return {onEvent, onShow};
 })();

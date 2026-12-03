@@ -356,6 +356,63 @@
         </header>
         <div class="models-scroll">
           <div class="models-page">
+            <section class="models-market" aria-labelledby="market-title">
+              <div class="models-h-row">
+                <h2 id="market-title" class="models-h" data-i18n="Models Market"></h2>
+                <button id="market-source" class="btn ghost small-btn" type="button" data-i18n="Official catalog"></button>
+              </div>
+              <div class="market-providers model-actions" role="group" aria-label="Model provider" data-i18n-aria-label="Model provider">
+                <button id="market-ollama" class="btn" type="button" aria-pressed="true" aria-controls="market-ollama-panel">Ollama</button>
+                <button id="market-colibri" class="btn" type="button" aria-pressed="false" aria-controls="colibri-panel">Colibri</button>
+              </div>
+              <div id="market-ollama-panel" class="market-panel">
+                <form id="market-ollama-form" class="market-controls field-row">
+                  <label class="sr-only" for="market-query" data-i18n="Search Ollama models"></label>
+                  <input id="market-query" type="search" maxlength="80" placeholder="Search Ollama models" data-i18n-placeholder="Search Ollama models" autocomplete="off">
+                  <button id="market-search" class="btn primary" type="submit" data-i18n="Search catalog"></button>
+                </form>
+                <p class="setting-hint" data-i18n="Leave the search field empty to browse. AI Assist asks before going online."></p>
+                <p id="market-ollama-status" class="setting-hint" role="status" aria-live="polite"></p>
+                <section id="market-variants" class="model-card" aria-labelledby="market-model-name" hidden>
+                  <h3 id="market-model-name" class="model-name mono"></h3>
+                  <p id="market-versions-status" class="setting-hint" role="status" aria-live="polite"></p>
+                  <div id="market-variant-controls" class="market-controls field-row" hidden>
+                    <label class="sr-only" for="market-variant" data-i18n="Download version"></label>
+                    <select id="market-variant"></select>
+                    <button id="market-download" class="btn primary" type="button" data-i18n="Download"></button>
+                  </div>
+                  <div id="market-progress"></div>
+                </section>
+                <div id="market-ollama-results" class="model-grid"></div>
+              </div>
+              <div id="colibri-panel" class="market-panel" hidden>
+                <p class="setting-hint" data-i18n="Choose your Colibri installation to load its catalog and check what fits this computer."></p>
+                <div class="market-controls field-row">
+                  <label class="sr-only" for="colibri-folder" data-i18n="Colibri folder"></label>
+                  <input id="colibri-folder" class="mono" readonly>
+                  <button id="colibri-browse" class="btn" type="button" data-i18n="Browse…"></button>
+                </div>
+                <div class="model-actions">
+                  <button id="colibri-web-catalog" class="btn primary" type="button" data-i18n="Browse online"></button>
+                  <button id="colibri-catalog" class="btn" type="button" data-i18n="Check compatibility"></button>
+                  <button id="colibri-start" class="btn" type="button" data-i18n="Start server"></button>
+                  <button id="colibri-stop" class="btn" type="button" data-i18n="Stop server"></button>
+                  <button id="colibri-cancel" class="btn ghost" type="button" data-i18n="Cancel operation"></button>
+                </div>
+                <div class="market-controls">
+                  <label class="field"><span data-i18n="Context length"></span><input id="colibri-context" type="number" min="0" max="1048576" value="32768"></label>
+                  <button id="colibri-apply-context" class="btn" type="button" data-i18n="Apply context"></button>
+                </div>
+                <p id="colibri-state" class="setting-hint" role="status"></p>
+                <progress id="colibri-progress" max="1" value="0" aria-label="Download progress" data-i18n-aria-label="Download progress" hidden></progress>
+                <p id="colibri-output" class="setting-hint" role="status" aria-live="polite"></p>
+                <div class="market-controls field-row" id="colibri-filter-row" hidden>
+                  <label class="sr-only" for="colibri-filter" data-i18n="Filter Colibri models"></label>
+                  <input id="colibri-filter" type="search" placeholder="Filter Colibri models" data-i18n-placeholder="Filter Colibri models" autocomplete="off">
+                </div>
+                <div id="colibri-results" class="model-grid"></div>
+              </div>
+            </section>
             <section aria-labelledby="hw-title">
               <h2 id="hw-title" class="models-h"><span data-i18n="This computer"></span></h2>
               <div id="hw-summary" class="hw-grid"></div>
@@ -376,20 +433,6 @@
               <div id="models-recommended" class="model-grid"></div>
             </section>
             <section aria-labelledby="other-title">
-              <details id="colibri-panel" class="side-group">
-                <summary id="colibri-title" class="models-h" data-i18n="Colibri engine"></summary>
-                <p class="setting-hint" data-i18n="Runs large models with RAM and SSD. Setup and downloads use your local Colibri launcher."></p>
-                <p id="colibri-state" class="setting-hint" role="status"></p>
-                <div class="field-row"><input id="colibri-folder" class="side-filter mono" readonly aria-label="Colibri folder" data-i18n-aria-label="Colibri folder"><button id="colibri-browse" class="btn" type="button" data-i18n="Browse…"></button></div>
-                <div class="model-actions"><button id="colibri-catalog" class="btn" type="button" data-i18n="Load model catalog"></button><button id="colibri-start" class="btn" type="button" data-i18n="Start server"></button><button id="colibri-stop" class="btn" type="button" data-i18n="Stop server"></button></div>
-                <form id="colibri-install-form" class="field">
-                  <label class="field"><span data-i18n="Model"></span><select id="colibri-model"></select></label>
-                  <label class="field"><span data-i18n="Context length"></span><input id="colibri-context" type="number" min="0" max="1048576" value="32768"></label>
-                  <p id="colibri-model-details" class="setting-hint"></p>
-                  <div class="model-actions"><button id="colibri-install" class="btn primary" type="submit" data-i18n="Install and start"></button><button id="colibri-apply-context" class="btn" type="button" data-i18n="Apply context"></button><button id="colibri-cancel" class="btn ghost" type="button" data-i18n="Cancel operation"></button></div>
-                  <progress id="colibri-progress" max="1" value="0" hidden></progress><p id="colibri-output" class="setting-hint" role="status" aria-live="polite"></p>
-                </form>
-              </details>
               <h2 id="other-title" class="models-h"><span data-i18n="Another model"></span></h2>
               <form id="pull-other" class="pull-other">
                 <label class="sr-only" for="pull-other-name"><span data-i18n="Model tag"></span></label>

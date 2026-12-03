@@ -535,6 +535,90 @@ class StaticTests(unittest.TestCase):
         """)
 
     @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
+    def test_models_market_searches_explicitly_and_downloads_the_selected_ollama_tag(self):
+        self.run_scenario(r'''
+        const root = require('node:path').dirname(process.argv[1]);
+        vm.runInNewContext(fs.readFileSync(require('node:path').join(root, 'models.js'), 'utf8'), {document, window});
+        const el = id => document.getElementById(id);
+        const api = window.pywebview.api;
+        const marketCalls = [];
+        api.recommend_models = async () => ({ok:true, hardware:{}, recommendations:[]});
+        api.search_ollama_market = async query => {
+          marketCalls.push(['search', query]);
+          return {ok:true, models:[{name:'qwen3', description:'<b>Local chat</b>', capabilities:['tools']}]};
+        };
+        api.ollama_market_variants = async name => {
+          marketCalls.push(['variants', name]);
+          return {ok:true, variants:[{name:'qwen3:1.7b', size:'1.4 GB'}, {name:'qwen3:4b-q4_K_M', size:'2.5 GB'}]};
+        };
+        api.pull_model = async name => {marketCalls.push(['pull', name]); return {ok:true, pull_id:'market-pull'};};
+        await window.listeners.pywebviewready();
+        await el('nav-models').listeners.click();
+        assert.equal(marketCalls.length, 0);
+        el('market-query').value = ' qwen ';
+        await el('market-ollama-form').listeners.submit({preventDefault(){}});
+        const card = el('market-ollama-results').children[0];
+        assert.match(card.textContent, /<b>Local chat<\/b>/);
+        await card.children.at(-1).children[0].listeners.click();
+        assert.equal(el('market-variants').hidden, false);
+        assert.match(el('market-variant').children[1].textContent, /2.5 GB/);
+        el('market-variant').value = 'qwen3:4b-q4_K_M';
+        await el('market-download').listeners.click();
+        assert.deepEqual(marketCalls, [['search','qwen'], ['variants','qwen3'], ['pull','qwen3:4b-q4_K_M']]);
+        assert.equal(el('market-download').disabled, true);
+        window.modelsui.onEvent({type:'pull_progress', pull_id:'market-pull', model:'qwen3:4b-q4_K_M',
+          completed:3,total:4,status:'downloading'});
+        assert.match(el('market-progress').textContent, /75%/);
+        window.modelsui.onEvent({type:'pull_stopped', pull_id:'market-pull'});
+        assert.equal(el('market-download').disabled, false);
+        ''')
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
+    def test_colibri_market_browses_the_website_and_installs_only_from_the_local_catalog(self):
+        self.run_scenario(r'''
+        const root = require('node:path').dirname(process.argv[1]);
+        for (const name of ['models.js', 'parity.js']) {
+          vm.runInNewContext(fs.readFileSync(require('node:path').join(root, name), 'utf8'), {document, window});
+        }
+        const api = window.pywebview.api;
+        const el = id => document.getElementById(id);
+        api.colibri_web_catalog = async () => { calls.push(['online']); return {ok:true, job_id:'web-catalog'}; };
+        api.colibri_catalog = async () => { calls.push(['local']); return {ok:true, job_id:'local-catalog'}; };
+        api.install_colibri = async (...args) => { calls.push(['install', ...args]); return {ok:true, job_id:'install'}; };
+        el('market-colibri').listeners.click();
+        assert.equal(el('colibri-panel').hidden, false);
+        assert.equal(el('market-ollama-panel').hidden, true);
+        assert.equal(calls.length, 0);
+        await el('colibri-web-catalog').listeners.click();
+        window.parityui.onEvent({type:'job_done', operation:'colibri_web_catalog', job_id:'web-catalog',
+          result:{models:[{name:'Inkling', publisher:'Thinking Machines'}]}});
+        const results = el('colibri-results');
+        assert.match(results.textContent, /Inkling.*Thinking Machines/);
+        assert.equal(results.children[0].children.length, 2);
+        assert.deepEqual(calls, [['online']]);
+        await el('colibri-catalog').listeners.click();
+        window.parityui.onEvent({type:'job_done', operation:'colibri_catalog', job_id:'local-catalog',
+          result:{models:[
+            {id:'qwen36-35b', name:'Qwen 3.6', fits:true, kind:'text', download_gb:23.1, ram_min_gb:10},
+            {id:'inkling', name:'Inkling', fits:false, kind:'text', reason:'Needs more RAM'},
+            {id:'qwen-image', name:'Qwen Image', fits:true, kind:'image'},
+          ]}});
+        const buttons = () => results.children.map(card => card.children.at(-1).children[0]);
+        assert.deepEqual(buttons().map(button => button.disabled), [false, true, true]);
+        el('colibri-filter').value = 'inkling';
+        el('colibri-filter').listeners.input();
+        assert.equal(results.children.length, 1);
+        assert.match(results.textContent, /Needs more RAM/);
+        assert.equal(buttons()[0].disabled, true);
+        el('colibri-filter').value = '';
+        el('colibri-filter').listeners.input();
+        el('colibri-context').value = '8192';
+        await buttons()[0].listeners.click();
+        assert.deepEqual(calls, [['online'], ['local'], ['install', 'qwen36-35b', 8192]]);
+        assert.equal(el('colibri-cancel').disabled, false);
+        ''')
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
     def test_models_screen_rereads_this_computer_offline_and_goes_online_only_from_its_button(self):
         self.run_scenario(r'''
         const asks = [];

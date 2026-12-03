@@ -13,6 +13,8 @@ import network_gate
 
 
 POPULAR_MODELS_URL = "https://ollama.com/library?sort=popular"
+SEARCH_MODELS_URL = "https://ollama.com/search"
+COLIBRI_MODELS_URL = "https://justvugg.github.io/colibri/"
 _MAX_PAGE_BYTES = 4 * 1024 * 1024
 _MAX_PROGRESS_BYTES = 1024 * 1024
 _SIZE_RE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s*(KB|MB|GB|TB)(?!\w)", re.I)
@@ -88,16 +90,18 @@ class _PageParser(HTMLParser):
         self.stack[-1].children.append(data)
 
 
-def _read_page(url):
+def _read_page(url, *, provider="Ollama"):
     request = urllib.request.Request(url, headers={"User-Agent": "AI-Assist-Desktop/1.0"})
+    host = urllib.parse.urlsplit(url).hostname
     try:
         # Inside a caller's task (several pages for one recommendation) one approval covers every page.
         page_task = contextlib.nullcontext() if network_gate.in_task() else network_gate.task(
-            "Read Ollama's online model list", sends="A request for one page of ollama.com. No chats or files are sent.")
+            f"Read {provider}'s online model list", sends=f"A request for one page of {host}. No chats or files are sent.",
+            hosts=(host,))
         with page_task, urllib.request.urlopen(request, timeout=25) as response:
             data = response.read(_MAX_PAGE_BYTES + 1)
         if len(data) > _MAX_PAGE_BYTES:
-            raise RuntimeError("Ollama's model page is too large to read.")
+            raise RuntimeError(f"{provider}'s model page is too large to read.")
         page = _PageParser()
         page.feed(data.decode("utf-8"))
         return page.root
@@ -105,27 +109,18 @@ def _read_page(url):
         raise RuntimeError(str(error)) from error
     except urllib.error.HTTPError as error:
         error.close()
-        raise RuntimeError(f"Ollama's model library returned HTTP {error.code}.") from error
+        raise RuntimeError(f"{provider}'s model library returned HTTP {error.code}.") from error
     except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as error:
-        raise RuntimeError("Could not reach Ollama's model library. Check your internet connection and retry.") from error
+        raise RuntimeError(f"Could not reach {provider}'s model library. Check your internet connection and retry.") from error
     except UnicodeDecodeError as error:
-        raise RuntimeError("Ollama's model library returned an unreadable page.") from error
+        raise RuntimeError(f"{provider}'s model library returned an unreadable page.") from error
 
 
-def fetch_popular_models(limit=30):
-    """Return local chat model families in Ollama's live popularity order.
-
-    Popularity is Ollama's ordering and pull counts, not worldwide model usage.
-    Parameter-size badges (such as 8b) are not disk or memory requirements.
-    """
-    if not isinstance(limit, int) or limit < 1:
-        raise ValueError("The model limit must be a positive integer.")
-    page = _read_page(POPULAR_MODELS_URL)
-    models = []
+def _library_models(page):
     seen = set()
     for row in page.nodes("li"):
         link = next((node for node in row.nodes("a")
-                     if re.fullmatch(r"/library/[A-Za-z0-9_.-]+", node.attrs.get("href", ""))), None)
+                     if re.fullmatch(r"/library/[A-Za-z0-9][A-Za-z0-9_.-]*", node.attrs.get("href", ""))), None)
         if link is None:
             continue
         name = link.attrs["href"].rsplit("/", 1)[-1]
@@ -134,25 +129,62 @@ def fetch_popular_models(limit=30):
         pills = [span.text().lower() for span in link.nodes("span") if span.has_classes("rounded-md")]
         capabilities = [pill for pill in pills if pill in _CAPABILITIES]
         sizes = [pill for pill in pills if _PARAMETERS_RE.fullmatch(pill)]
-        if "embedding" in capabilities or "rerank" in capabilities:
-            continue
-        if "cloud" in capabilities and not sizes:
-            continue
         description = next((node.text() for node in link.nodes("p")), "")
         pulls_match = re.search(r"([\d,.]+[KMB]?)\s+Pulls\b", link.text(), re.I)
-        models.append({
+        seen.add(name)
+        yield {
             "name": name,
             "description": description,
             "pulls": pulls_match.group(1) if pulls_match else "Not available",
             "sizes": list(dict.fromkeys(sizes)),
             "capabilities": list(dict.fromkeys(capabilities)),
-        })
-        seen.add(name)
+        }
+
+
+def fetch_popular_models(limit=30):
+    """Return local chat model families in Ollama's live popularity order."""
+    if not isinstance(limit, int) or limit < 1:
+        raise ValueError("The model limit must be a positive integer.")
+    models = []
+    for model in _library_models(_read_page(POPULAR_MODELS_URL)):
+        capabilities = set(model["capabilities"])
+        if capabilities & {"embedding", "rerank"} or ("cloud" in capabilities and not model["sizes"]):
+            continue
+        models.append(model)
         if len(models) >= limit:
             break
     if not models:
         raise RuntimeError("Could not read Ollama's popular model list. The website may have changed; retry later.")
     return models
+
+
+def search_models(query):
+    """Read families matching the submitted query from Ollama's public catalog."""
+    if not isinstance(query, str) or len(query) > 80:
+        raise ValueError("Enter a model search term up to 80 characters.")
+    query = query.strip()
+    url = f"{SEARCH_MODELS_URL}?{urllib.parse.urlencode({'q': query})}" if query else SEARCH_MODELS_URL
+    with network_gate.task("Search Ollama's model catalog", sends="The model search term, if entered.",
+                           hosts=("ollama.com",)):
+        return list(_library_models(_read_page(url)))
+
+
+def fetch_colibri_website_models():
+    """Read display names from Colibri's public site. Install IDs come from the local launcher."""
+    page = _read_page(COLIBRI_MODELS_URL, provider="Colibri")
+    models = next((section for section in page.nodes("section") if section.attrs.get("id") == "models"), None)
+    rows = []
+    if models:
+        for option in models.nodes("button"):
+            if not option.has_classes("model-option"):
+                continue
+            name = next((label.text() for label in option.nodes("strong")), "")
+            publisher = next((label.text() for label in option.nodes("small")), "")
+            if name:
+                rows.append({"name": name, "publisher": publisher})
+    if not rows:
+        raise RuntimeError("Could not read Colibri's public model list. Try opening its official catalog.")
+    return rows
 
 
 HUGGING_FACE_API = "https://huggingface.co/api/models"
@@ -281,7 +313,7 @@ def fetch_hugging_face_models(limit=6):
     return models
 
 
-def fetch_model_variants(name):
+def fetch_model_variants(name, *, all_tags=False):
     """Return exact local pull tags with advertised download sizes, smallest first."""
     if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name):
         raise ValueError("Choose a model family from the model library.")
@@ -297,7 +329,7 @@ def fetch_model_variants(name):
         if link is None:
             continue
         tag = urllib.parse.unquote(link.attrs["href"].removeprefix("/library/"))
-        if "cloud" in tag.lower() or tag in seen:
+        if not re.fullmatch(re.escape(name) + r":[A-Za-z0-9][A-Za-z0-9_.-]*", tag) or "cloud" in tag.lower() or tag in seen:
             continue
         size_match = _SIZE_RE.search(row.text())
         if size_match is None:
@@ -317,9 +349,9 @@ def fetch_model_variants(name):
         variant["name"].endswith(":latest")
         or _PARAMETERS_RE.fullmatch(variant["name"].split(":", 1)[1])
     )]
-    if aliases:
+    if aliases and not all_tags:
         variants = aliases
-    else:
+    elif not all_tags:
         readable = [variant for variant in variants if not re.search(
             r"[-_](?:i?q\d|fp?(?:16|32)|bf16)", variant["name"], re.I)]
         if readable:

@@ -646,6 +646,19 @@ html:not([data-platform="windows"]) .windows-only { display: none; }
 .model-purpose { margin: 0; font-size: 13.5px; color: var(--body-2); }
 .model-card .dev-hint { line-height: 1.45; }
 .model-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 6px; }
+.models-market { display: grid; gap: 12px; min-width: 0; }
+.models-market .models-h { margin: 0; }
+.market-providers .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--strong); background: var(--raised-2); }
+.market-panel { display: grid; gap: 10px; }
+.market-panel[hidden], #market-variant-controls[hidden], #colibri-filter-row[hidden] { display: none; }
+.market-panel .model-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.market-panel .model-card h3 { margin: 0; overflow-wrap: anywhere; }
+.market-panel .setting-hint { margin: 0; }
+.market-panel .setting-hint:empty, #market-progress:empty { display: none; }
+.market-controls, .market-labels { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.market-controls input, .market-controls select { min-width: 0; }
+.market-controls select { flex: 1; height: 34px; padding: 0 10px; border: 1px solid var(--border-2); border-radius: var(--r); background: var(--raised); color: var(--text); }
+.market-controls input[type="number"] { max-width: 130px; }
 .pull-progress { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pull-progress progress { width: 120px; height: 6px; accent-color: var(--accent); }
 .pull-progress .btn { height: 28px; font-size: 12px; }
@@ -667,9 +680,7 @@ html:not([data-platform="windows"]) .windows-only { display: none; }
 .chat-date { padding: 14px 10px 4px; font: 12px var(--sans); color: var(--faint); }
 .shortcuts-list { display: grid; grid-template-columns: auto 1fr; gap: 12px 20px; font-size: 13px; }
 .shortcuts-list dd { margin: 0; color: var(--muted); }
-#colibri-panel select, #colibri-panel input[type="number"] { padding: 8px; border: 1px solid var(--border-2); border-radius: var(--r); background: var(--raised); color: var(--text); }
-#colibri-panel summary { cursor: pointer; }
-#colibri-panel .model-actions { flex-wrap: wrap; margin: 12px 0; }
+#colibri-panel .model-actions { flex-wrap: wrap; }
 #deploy-output { max-height: 220px; overflow: auto; white-space: pre-wrap; }
 .internet-details { display: grid; grid-template-columns: 130px 1fr; gap: 12px; font-size: 13px; }
 .internet-details dt { color: var(--muted); }

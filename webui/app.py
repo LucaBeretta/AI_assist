@@ -539,6 +539,14 @@ class Api(FeedbackApi, SharingApi, PrivacyApi, ParityApi, CharacterApi, OpenCode
                     "checked": checked}
         return {"ok": True, "hardware": hardware, "recommendations": [], "catalog_error": None, "checked": True}
 
+    @_json_method
+    def search_ollama_market(self, query=""):
+        return {"ok": True, "models": model_library.search_models(query)}
+
+    @_json_method
+    def ollama_market_variants(self, name):
+        return {"ok": True, "variants": model_library.fetch_model_variants(name, all_tags=True)}
+
     @staticmethod
     def _model_name(name):
         if not isinstance(name, str) or len(name) > 300 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]*", name):

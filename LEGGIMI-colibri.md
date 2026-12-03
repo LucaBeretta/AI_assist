@@ -26,7 +26,7 @@ python AIassist.py
 
 ## 2. Colibri gestito da AI Assist
 
-Installa prima Colibri con le sue istruzioni. In **Modelli → Motore Colibri**, scegli la cartella con **Sfoglia**, carica il catalogo e scegli un modello compatibile. L'app usa i comandi del launcher Colibri per installazione, contesto, avvio e arresto. La cartella può essere trovata anche con `COLIBRI_DIR` o nelle posizioni locali comuni.
+In **Modelli → Catalogo modelli → Colibri**, scegli **Sfoglia online** per vedere il catalogo ufficiale. Per scaricare dall'app, installa prima Colibri, scegli la sua cartella con **Sfoglia…** e usa **Controlla la compatibilità** per trovare i modelli di chat adatti al computer. L'app usa il launcher Colibri per installazione, contesto, avvio e arresto. La cartella può essere trovata anche con `COLIBRI_DIR` o nelle posizioni locali comuni.
 
 Colibri usa un modello alla volta. Le operazioni sul server vengono bloccate mentre una chat o una revisione lo usa. Un server remoto si usa già avviato: installazione e avvio/arresto richiedono una cartella locale conosciuta. `COLIBRI_URL` sceglie il server; `COLI_API_KEY` fornisce la chiave facoltativa senza salvarla nelle impostazioni web.
 
