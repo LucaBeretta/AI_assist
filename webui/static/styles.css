@@ -251,7 +251,9 @@ code, kbd, pre, .mono { font-family: var(--mono); }
 .summary-text { margin: 0; font: 13.5px/1.6 var(--sans); color: var(--body-2); white-space: pre-wrap; }
 
 /* ---------- composer ---------- */
+.ai-notice { color: var(--text); font-size: .875rem; line-height: 1.45; margin: 0 0 8px; }
 .composer-wrap { position: relative; padding: 0 24px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.composer-wrap .ai-notice { width: 100%; max-width: var(--reading); text-align: center; margin: 0; }
 .composer {
   position: relative; width: 100%; max-width: var(--reading); display: flex; flex-direction: column; gap: 6px;
   padding: 12px 12px 10px 16px; border: 1px solid var(--border-2); border-radius: var(--r-xl); background: var(--panel);

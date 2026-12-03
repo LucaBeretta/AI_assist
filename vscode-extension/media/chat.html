@@ -48,8 +48,9 @@
     </section>
 
     <footer class="composer-wrap">
+      <p id="ai-interaction-notice" class="ai-notice" lang="{{aiNoticeLanguage}}">{{aiNotice}}</p>
       <div class="composer">
-        <textarea id="prompt" rows="1" placeholder="Message your local coding agent…" aria-label="Message your local coding agent"></textarea>
+        <textarea id="prompt" rows="1" placeholder="Message your local coding agent…" aria-label="Message your local coding agent" aria-describedby="ai-interaction-notice"></textarea>
         <div class="composer-bottom">
           <span class="composer-hint">Enter to send · Shift+Enter for a new line</span>
           <button id="send" type="button" aria-label="Send message"><span>Send</span><b>↗</b></button>

@@ -44,11 +44,14 @@ class AgentViewProvider {
     const nonce = Array.from({ length: 32 }, () => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".charAt(Math.floor(Math.random() * 62))).join("");
     const script = webview.asWebviewUri(vscode.Uri.file(path.join(this.context.extensionPath, "media", "chat.js")));
     const style = webview.asWebviewUri(vscode.Uri.file(path.join(this.context.extensionPath, "media", "chat.css")));
+    const notice = vscode.l10n.t("You are interacting with an AI system. Verify its outputs before using them.");
     return fs.readFileSync(path.join(this.context.extensionPath, "media", "chat.html"), "utf8")
       .replaceAll("{{cspSource}}", webview.cspSource)
       .replaceAll("{{nonce}}", nonce)
       .replaceAll("{{scriptUri}}", script.toString())
-      .replaceAll("{{styleUri}}", style.toString());
+      .replaceAll("{{styleUri}}", style.toString())
+      .replace("{{aiNoticeLanguage}}", vscode.l10n.bundle ? vscode.env.language : "en")
+      .replace("{{aiNotice}}", () => notice.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"));
   }
 
   post(message) {
