@@ -72,6 +72,33 @@ class LibraryTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "website may have changed"):
                 fetch_popular_models()
 
+    def test_market_queries_the_official_catalog_without_filtering_model_types(self):
+        html = model_row("qwen3", "General chat", ["tools"]) + model_row("nomic-embed-text", "Embeddings", ["embedding"])
+        with patch("model_library.urllib.request.urlopen", return_value=response(html)) as opened:
+            models = model_library.search_models("qwen & embed")
+        self.assertEqual(opened.call_args.args[0].full_url, "https://ollama.com/search?q=qwen+%26+embed")
+        self.assertEqual([model["name"] for model in models], ["qwen3", "nomic-embed-text"])
+        with patch("model_library.urllib.request.urlopen", return_value=response("<p>No results</p>")):
+            self.assertEqual(model_library.search_models("unlisted"), [])
+
+    def test_colibri_website_catalog_supplies_display_data_only(self):
+        html = """
+        <section id="models">
+          <button class="model-option" data-model="42" onclick="install()">
+            <span>01</span><span><strong>Inkling &amp; Mini</strong><small>Thinking Machines</small></span>
+          </button>
+          <button><strong>Clear search</strong></button>
+          <button class="model-option"><small>Missing name</small></button>
+        </section>
+        """
+        with patch("model_library.urllib.request.urlopen", return_value=response(html)) as opened:
+            models = model_library.fetch_colibri_website_models()
+        self.assertEqual(opened.call_args.args[0].full_url, "https://justvugg.github.io/colibri/")
+        self.assertEqual(models, [{"name": "Inkling & Mini", "publisher": "Thinking Machines"}])
+        with patch("model_library.urllib.request.urlopen", return_value=response("<p>Unavailable</p>")):
+            with self.assertRaisesRegex(RuntimeError, "public model list"):
+                model_library.fetch_colibri_website_models()
+
     def test_variants_have_real_tags_and_sizes_without_cloud_or_quantized_noise(self):
         html = "".join([
             variant_row("deepseek-r1:latest", "5.2GB"),
@@ -95,6 +122,17 @@ class LibraryTests(unittest.TestCase):
                 variant_row("example:7b-q4_0", "4.1GB"))):
             variants = fetch_model_variants("example")
         self.assertEqual(variants[0]["name"], "example:7b-q4_0")
+
+    def test_market_versions_include_quantizations_but_exclude_cloud_and_invalid_tags(self):
+        html = "".join([
+            variant_row("example:7b", "4.1GB"),
+            variant_row("example:7b-q4_K_M", "4.1GB"),
+            variant_row("example:7b-cloud", "4.1GB"),
+            variant_row("example:7b%2Fmalformed", "4.1GB"),
+        ])
+        with patch("model_library.urllib.request.urlopen", return_value=response(html)):
+            variants = fetch_model_variants("example", all_tags=True)
+        self.assertEqual([variant["name"] for variant in variants], ["example:7b", "example:7b-q4_K_M"])
 
     def test_no_local_variants_and_invalid_family_names(self):
         with patch("model_library.urllib.request.urlopen", return_value=response(

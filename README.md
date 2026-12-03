@@ -115,6 +115,8 @@ History defaults to `%LOCALAPPDATA%\AI Assist\chats` on Windows or `~/.aiassist/
 
 ## Model downloads
 
+Open **Models → Models Market** to browse both providers. **Ollama** searches the [official Ollama library](https://ollama.com/search). Choose **Download versions** to see the actual local tags and sizes before you download. **Colibri** can browse the [official Colibri catalog](https://justvugg.github.io/colibri/#models) online. To install a model from AI Assist, choose your local Colibri folder and click **Check compatibility**. The launcher reports compatible chat models, model sizes, and RAM requirements. Catalog lookups and downloads use the internet approval prompts.
+
 Open **Models** for hardware-based recommendations and installed models. Downloads show progress and can be stopped; a model can then be selected in the chat composer. Loaded models can be unloaded explicitly or after the configured idle period. Recommendations are estimates, not guarantees of speed or GPU placement. The status bar reports model placement, VRAM and measured token speed when available, and how full the context is during Developer tasks (in Chats, the meter sits by the message box).
 
 Recommendations come from two public lists, read once per session after one approval that names both sites: Ollama's library on ollama.com, and Hugging Face's most downloaded GGUF chat models on huggingface.co. For each Hugging Face model, AI Assist picks the first quantization in the order Q4_K_M, Q5_K_M, Q4_K_S, Q6_K, Q8_0, IQ4_XS, Q3_K_M that fits this computer, using the same memory estimate as the Ollama suggestions, and shows up to three. Download counts show popularity, not quality. Nothing downloads until you click Download.
@@ -158,7 +160,7 @@ Install Vercel CLI separately (`npm install -g vercel`) and sign in with `vercel
 
 ### Colibri backend
 
-Install Colibri separately using its setup instructions. In **Models → Colibri engine**, Browse for its folder, load the model catalog, install a supported model, set the context, or start/stop its server. These actions reuse Colibri's own launcher. Folder discovery also checks `COLIBRI_DIR` and common local installation locations. Colibri serves one model at a time.
+Install Colibri separately using its setup instructions. In **Models → Models Market → Colibri**, browse for its folder, check compatibility, install a supported chat model, set the context, or start and stop the server. These actions reuse Colibri's own launcher. Folder discovery also checks `COLIBRI_DIR` and common local installation locations. Colibri serves one model at a time.
 
 `COLIBRI_URL` overrides the server URL (default `http://127.0.0.1:8000/v1`); `COLI_API_KEY` provides an optional session credential. Existing backend settings remain readable. A remote server can serve chats, but local installation and start/stop controls require a known local folder. The composer groups models by Ollama and Colibri; unavailable choices show a reason.
 
