@@ -26,7 +26,7 @@ def is_shipped(path):
     if len(parts) == 1:
         return (path.suffix in (".py", ".cmd") or path.name in {
             "requirements.txt", "Start AI Assist.command", "Start AI Assist.sh",
-            "install_runtime.ps1", "README.md", "LEGGIMI-colibri.md"})
+            "install_runtime.ps1", "README.md", "PRIVACY.md", "LEGGIMI-colibri.md"})
     if len(parts) == 3 and parts[:2] == ("assets", "icon"):
         return path.suffix.lower() in {".ico", ".icns", ".png", ".svg"}
     if parts == SHIPPED_SUBFOLDER_FILE or parts == BLENDER_ADDON_FILE:
