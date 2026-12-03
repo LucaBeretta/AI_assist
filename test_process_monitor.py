@@ -76,6 +76,12 @@ class SamplerTests(unittest.TestCase):
         self.assertTrue(fresh.sample_twice(wait=0.5)["measured"])
         self.assertEqual(slept, [0.4, 0.5])
 
+    def test_names_made_only_of_control_characters_fall_back_to_the_process_id(self):
+        self.assertEqual(pm._clean_name("\x1b\x07", 42), "pid 42")
+        self.assertEqual(pm._clean_name(" \x00 ", 43), "pid 43")
+        self.assertEqual(pm._clean_name("/usr/bin/\x1bpython3", 44), "python3")
+        self.assertEqual(pm._clean_name("C:\\Program Files\\App\\app.exe", 45), "app.exe")
+
     def test_reads_this_computer_without_private_details(self):
         snapshot = pm.ProcessSampler().sample()
         mine = [row for row in snapshot["processes"] if row["pid"] == os.getpid()]
@@ -116,15 +122,28 @@ class SummaryTests(unittest.TestCase):
 
 
 class PsTests(unittest.TestCase):
-    def test_parses_mac_ps_output_with_spaces_in_names(self):
-        output = ("    1     0  1234   0:01.50 Thu Nov 26 06:18:15 2026 /sbin/launchd\n"
-                  "   99     1  2048 1-02:03:04.50 Thu Nov 26 06:18:15 2026 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome\n"
-                  "garbage\n")
-        result = pm._read_ps(lambda: output)
-        self.assertEqual(result[1]["name"], "launchd")
-        self.assertEqual(result[99]["name"], "Google Chrome")
-        self.assertEqual(result[99]["cpu_seconds"], 93784.5)
-        self.assertEqual(result[1]["memory_bytes"], 1234 * 1024)
+    # macOS's answer to ps -axo pid=,ppid=,rss=,time=,lstart=,ucomm=: ucomm is the kernel's name for
+    # the program file, padded to 16 characters and cut there, with spaces kept inside it.
+    UCOMM = ("    1     0  12816   0:42.71 Thu Nov 26 06:18:15 2026 launchd         \n"
+             "  412     1 285440  11:03.12 Fri Nov  6 08:01:44 2026 Google Chrome   \n"
+             "  530   412 167936 1563:04.50 Thu Nov 26 06:19:05 2026 Google Chrome He\n"
+             "  777     1   1024   0:00.01 Thu Nov 26 06:20:00 2026 \x1b\x07\n"
+             "garbage\n")
+
+    def test_reads_the_kernel_name_of_each_program_not_its_rewritable_first_argument(self):
+        commands = []
+        def run(command, **options):
+            commands.append(command)
+            return subprocess.CompletedProcess(command, 0, stdout=self.UCOMM, stderr="")
+        with patch.object(pm.subprocess, "run", run):
+            result = pm._read_ps()
+        self.assertEqual(commands[0][:2], ["ps", "-axo"])
+        self.assertEqual(commands[0][2].split(",")[-1], "ucomm=")
+        self.assertEqual({pid: row["name"] for pid, row in result.items()},
+                         {1: "launchd", 412: "Google Chrome", 530: "Google Chrome He", 777: "pid 777"})
+        self.assertEqual(result[530]["ppid"], 412)
+        self.assertEqual(result[530]["cpu_seconds"], 93784.5)
+        self.assertEqual(result[1]["memory_bytes"], 12816 * 1024)
         self.assertIsNone(pm._ps_seconds("soon"))
 
 

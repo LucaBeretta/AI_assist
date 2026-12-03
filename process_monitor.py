@@ -19,8 +19,9 @@ MAX_NAME = 96
 
 
 def _clean_name(name, pid):
-    name = os.path.basename(str(name or "").strip().replace("\\", "/")) or f"pid {pid}"
-    return "".join(c for c in name if c.isprintable())[:MAX_NAME]
+    # Control characters go first, so a name made only of them becomes "pid N", not a blank.
+    name = "".join(c for c in str(name or "") if c.isprintable()).strip()
+    return os.path.basename(name.replace("\\", "/")).strip()[:MAX_NAME] or f"pid {pid}"
 
 
 def app_name(name):
@@ -66,9 +67,13 @@ def _ps_seconds(value):
 
 
 def _read_ps(run=None):
-    """macOS and other Unix systems: one quick ps call (rss is in KiB)."""
+    """macOS and other Unix systems: one quick ps call (rss is in KiB).
+
+    The name is ucomm, the kernel's name for the program file (on macOS its first 16 characters).
+    comm would be the program's first argument, which programs rewrite, for example with user or
+    database names."""
     run = run or (lambda: subprocess.run(
-        ["ps", "-axo", "pid=,ppid=,rss=,time=,lstart=,comm="], capture_output=True, text=True,
+        ["ps", "-axo", "pid=,ppid=,rss=,time=,lstart=,ucomm="], capture_output=True, text=True,
         timeout=10, check=True).stdout)
     rows = {}
     for line in run().splitlines():
