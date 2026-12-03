@@ -855,9 +855,11 @@ def _chat(host, model, messages, context_length, cancel_event):
 def run_agent(host, model, project_root, messages, on_event, approve_action,
               cancel_event=None, context_length=4096, max_steps=DEFAULT_MAX_STEPS, chat_fn=None, file_limit=None,
               plan_first=False, approve_plan=None, task_id=None, checkpoint_store=None, keep_alive=-1,
-              on_context=None):
+              on_context=None, program_list=True):
     """Run the agent with ``file_limit`` bytes as the largest file it may read or
-    edit (default 64,000; FILE_LIMIT_CHOICES lists what the app offers)."""
+    edit (default 64,000; FILE_LIMIT_CHOICES lists what the app offers).
+    ``program_list=False`` keeps the list of running programs out of the task, for
+    example when a quality review on another computer reads its answer."""
     if file_limit is None:
         file_limit = _MAX_FILE_BYTES
     if isinstance(file_limit, bool) or not isinstance(file_limit, int) or not 1000 <= file_limit <= 4000000:
@@ -871,7 +873,7 @@ def run_agent(host, model, project_root, messages, on_event, approve_action,
     _run.file_limit, _run.context_length = file_limit, context_length
     _run.planning = plan_first
     # The list of running programs is offered and read only for a model on this computer.
-    _run.local_ollama = _local_ollama(host, model)
+    _run.local_ollama = _local_ollama(host, model) if program_list else None
     _run.keep_alive = keep_alive
     _run.on_context = on_context
     _run.task_id, _run.project = task_id, project

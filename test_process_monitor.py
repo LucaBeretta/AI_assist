@@ -7,7 +7,9 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -15,6 +17,7 @@ import coding_agent
 import process_monitor as pm
 from test_agent_support import isolate_agent_data
 from test_coding_agent import final_response, tool_response
+import test_webui_app as fixtures
 
 REFUSED = "Tool failed: The list of running programs stays on this computer; this model runs elsewhere."
 
@@ -294,6 +297,47 @@ class DeveloperToolTests(unittest.TestCase):
                 tool_response("list_processes", {}), final_response("Done")])
         self.assertTrue(history[-2]["content"].startswith("Tool failed: Could not list running programs:"))
         self.assertEqual(history[-1]["content"], "Done")
+
+
+class QualityReviewTests(unittest.TestCase):
+    """A quality review sends the worker's final answer, which may quote the list, to the Colibri reviewer."""
+
+    def setUp(self):
+        fixtures.ApiTests.setUp(self)  # the Developer's Ollama is on this computer
+        self.project = self.store.directory / "project"
+        self.project.mkdir()
+
+    def offered(self, reviewer):
+        """The tools the worker's first request offers, with the reviewer at ``reviewer`` (None: no review)."""
+        self.api._colibri = SimpleNamespace(default_backend="Ollama", url=reviewer, _key="", _explicit_url=True,
+                                            folder=lambda: None, _lock=threading.Lock(), availability=lambda: {})
+        self.api.set_hybrid_settings(bool(reviewer), "reviewer", False)
+        chat = self.api.new_chat()["chat"]["id"]
+        self.api.set_chat_model(chat, "fake:7b")
+        offered = []
+        def step(host, model, messages, context_length, cancel_event):
+            offered.append({tool["function"]["name"] for tool in coding_agent._tools()})
+            return final_response("Done")
+        with patch("coding_agent._chat", side_effect=step), \
+                patch("colibri_backend.ColibriClient.review", return_value="Looks fine.") as review:
+            task = self.api.run_agent(chat, "Which apps use the most memory?", str(self.project))
+            self.assertTrue(task["ok"], task)
+            with self.events.condition:
+                self.assertTrue(self.events.condition.wait_for(lambda: any(
+                    event["type"] == "agent_done" and event["task_id"] == task["task_id"] for event in self.events.items), 4),
+                    self.events.items)
+        self.assertEqual(review.call_count, 1 if reviewer else 0)
+        return offered[0]
+
+    def test_a_reviewer_on_another_computer_keeps_the_list_out_of_the_task(self):
+        for reviewer in ("https://review.example/v1", "http://192.168.1.30:8000/v1"):
+            with self.subTest(reviewer=reviewer):
+                self.assertNotIn("list_processes", self.offered(reviewer))
+
+    def test_a_reviewer_on_this_computer_or_no_review_keeps_the_tool(self):
+        for reviewer in ("http://127.0.0.1:8000/v1", None):
+            with self.subTest(reviewer=reviewer):
+                self.assertIn("list_processes", self.offered(reviewer))
 
 
 @unittest.skipUnless(shutil.which("node"), "Node is needed only for the frontend test")
