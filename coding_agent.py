@@ -151,7 +151,7 @@ TOOLS = [
              "limit": {"type": "integer", "minimum": 1, "maximum": 50},
              "name": {"type": "string", "description": "Optional part of an app name or a process ID to look for."}}),
 ]
-_READ_TOOL_NAMES = frozenset({"list_files", "read_file", "list_processes"})
+_READ_TOOL_NAMES = frozenset({"list_files", "read_file"})
 _READ_TOOLS = [tool for tool in TOOLS if tool["function"]["name"] in _READ_TOOL_NAMES]
 # Offered only while a Blender is connected through the AI Assist Bridge add-on.
 BLENDER_TOOLS = [
