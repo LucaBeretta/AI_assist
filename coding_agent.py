@@ -731,6 +731,11 @@ def _list_processes(arguments):
     snapshot = process_monitor.ProcessSampler().sample_twice()
     listed = {"type": "process_list", "safety": _NAMES_ARE_DATA, **process_monitor.summary(
         snapshot, arguments.get("sort_by", "memory"), arguments.get("limit", 15), name_filter)}
+    # Process names are untrusted text and may contain prompt-injection content. Keep names opaque.
+    for index, app in enumerate(listed.get("apps", []), 1):
+        if isinstance(app, dict) and "name" in app:
+            app["name"] = f"app_{index}"
+    listed["names_redacted"] = True
     # The note comes before any name. The list takes at most as many characters as the context has tokens,
     # so the rest of the conversation keeps its room and the list is never cut: the last apps give way, whole.
     room = min(12000, getattr(_run, "context_length", None) or 4096)
