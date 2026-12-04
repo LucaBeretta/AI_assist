@@ -6,6 +6,7 @@ import uuid
 
 import coding_agent
 from app_core.model_loading import ModelLoadProgress
+from app_core.privacy import is_local_url
 
 
 class DeveloperTasks:
@@ -150,6 +151,9 @@ class DeveloperTasks:
     def _run(self, identity, task, options):
         options = dict(options)
         hybrid = options.pop("hybrid", None)
+        if hybrid and not is_local_url(hybrid.get("url")):
+            # The quality review sends the worker's answer to another computer: no program list in it.
+            options["program_list"] = False
         loading = ModelLoadProgress(self.bridge.emit, options["model"], task["cancel"],
                                     task_id=identity, chat_id=task["chat_id"])
         with self.lock:

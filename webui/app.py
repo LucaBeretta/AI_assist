@@ -48,6 +48,7 @@ from webui.feedback_loop import FeedbackApi
 from webui.privacy import PrivacyApi
 from app_core.privacy import privacy_status
 from compute_telemetry import TelemetrySampler
+import process_monitor
 from webui.compute import ComputePoller
 import lan_devices
 from app_core.hourly_status import HourlyStatusReport
@@ -265,6 +266,13 @@ class Api(FeedbackApi, SharingApi, PrivacyApi, ParityApi, CharacterApi, OpenCode
     @_json_method
     def compute_state(self):
         return self._compute.state()
+
+    @_json_method
+    def process_state(self):
+        """The programs running on this computer, grouped by app, read only when Mission Control asks."""
+        snapshot = process_monitor.default_sampler().sample()
+        return {"ok": True, "measured": snapshot["measured"], "count": len(snapshot["processes"]),
+                "apps": process_monitor.group_by_app(snapshot["processes"])}
 
     @_json_method
     def scan_network(self):
